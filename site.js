@@ -2,7 +2,7 @@
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const number = value => String(value).padStart(2, '0');
-const projectUrl = project => `project.html?work=${project.id}&v=12`;
+const projectUrl = project => `project.html?work=${project.id}&v=16`;
 const projectImage = (project, imageClass = '', loading = 'lazy') => `<img class="${imageClass}" src="assets/${project.cover}" alt="${project.alt}" width="1280" height="854" loading="${loading}" draggable="false">`;
 
 const workGroups = [
@@ -31,36 +31,9 @@ function setupMenu() {
   });
 }
 
-function playOpening() {
-  const opening = document.getElementById('opening');
-  if (location.hash || reducedMotion.matches) return;
-  try {
-    if (sessionStorage.getItem('yun-works-opened')) return;
-    sessionStorage.setItem('yun-works-opened', '1');
-  } catch {
-    // The intro remains usable when the browser disables storage.
-  }
-  opening.hidden = false;
-  const start = performance.now();
-  const counter = opening.querySelector('output');
-  function advance(now) {
-    const progress = Math.min(1, (now - start) / 570);
-    counter.value = number(Math.round(progress * 100));
-    opening.style.setProperty('--opening-progress', progress);
-    if (progress < 1) {
-      requestAnimationFrame(advance);
-      return;
-    }
-    opening.classList.add('is-finished');
-    opening.addEventListener('transitionend', () => { opening.hidden = true; }, {once: true});
-  }
-  requestAnimationFrame(advance);
-}
-
 function setupDirectory() {
   const toggle = document.getElementById('folder-toggle');
   const panel = document.getElementById('folder-contents');
-  const action = toggle.querySelector('.folder-action');
   document.getElementById('folder-links').innerHTML = workGroups.map((group, index) => {
     const project = projects.find(item => item.id === group.projects[0]);
     return `<a class="folder-link" href="#project-grid" data-all-works aria-label="${group.label}，查看全部项目">
@@ -75,7 +48,6 @@ function setupDirectory() {
     toggle.setAttribute('aria-expanded', String(open));
     panel.inert = !open;
     panel.classList.toggle('is-open', open);
-    action.firstChild.textContent = open ? '收起 ' : '展开 ';
   }
   toggle.addEventListener('click', () => setOpen(panel.inert));
   document.getElementById('index').addEventListener('keydown', event => {
@@ -258,5 +230,4 @@ if (gallery) {
   setupDirectory();
   setupProjectGrid();
   setupExhibitionReveal();
-  playOpening();
 }
