@@ -303,7 +303,7 @@ function renderCase() {
   const id = new URLSearchParams(location.search).get('work');
   const index = projects.findIndex(project => project.id === id);
   if (index < 0) {
-    caseRoot.innerHTML = '<section class="shell case-missing"><h1>找不到这个案例</h1><a href="index.html?v=19#work">浏览全部作品</a></section>';
+    caseRoot.innerHTML = '<section class="shell case-missing"><h1>找不到这个案例</h1><a href="index.html?v=20#work">浏览全部作品</a></section>';
     return;
   }
   const project = projects[index];

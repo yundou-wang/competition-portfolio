@@ -2,7 +2,7 @@
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const number = value => String(value).padStart(2, '0');
-const projectUrl = project => `project.html?work=${project.id}&v=19`;
+const projectUrl = project => `project.html?work=${project.id}&v=20`;
 const projectImage = (project, imageClass = '', loading = 'lazy') => `<img class="${imageClass}" src="assets/${project.cover}" alt="${project.alt}" width="1280" height="854" loading="${loading}" draggable="false">`;
 
 const workGroups = [
