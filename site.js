@@ -48,8 +48,11 @@ function setupDirectory(section) {
   const toggle = section.querySelector('.folder-toggle');
   const panel = document.getElementById(toggle.getAttribute('aria-controls'));
   const groups = panel.querySelector('[data-folder-groups]');
+  const awards = panel.querySelector('[data-award-strip]');
+  const resetAwards = awards && setupAwardStrip(awards);
   function setOpen(open) {
     if (open && groups && !groups.firstElementChild) renderDirectoryGroups(groups);
+    if (open && resetAwards) resetAwards();
     toggle.setAttribute('aria-expanded', String(open));
     panel.inert = !open;
     panel.classList.toggle('is-open', open);
@@ -61,6 +64,111 @@ function setupDirectory(section) {
     setOpen(false);
     toggle.focus({preventScroll: true});
   });
+}
+
+function setupAwardStrip(strip) {
+  const rail = strip.querySelector('.award-rail');
+  const cards = [...rail.children];
+  if (cards.length < 2) return;
+
+  const controls = strip.querySelector('.award-controls');
+  const [previous, next] = controls.querySelectorAll('button');
+  const position = controls.querySelector('output');
+  const mobile = matchMedia('(max-width: 700px)');
+  const visibleCount = () => Math.min(mobile.matches ? 1 : 4, cards.length);
+  const last = () => cards.length - visibleCount();
+  const step = () => cards[1].offsetLeft - cards[0].offsetLeft;
+  const clamp = index => Math.min(Math.max(0, index), last());
+  let first = 0;
+  let target = null;
+  let wheel = null;
+
+  cards.forEach((card, i) => { card.dataset.awardNumber = number(i + 1); });
+
+  function update() {
+    first = clamp(Math.round(rail.scrollLeft / step()));
+    if (first === target) target = null;
+    const visible = visibleCount();
+    const end = number(first + visible);
+    const range = visible === 1 ? end : `${number(first + 1)}–${end}`;
+    const label = `${range} / ${number(cards.length)}`;
+    if (position.value !== label) position.value = label;
+    previous.disabled = first === 0;
+    next.disabled = first === last();
+    cards.forEach((card, i) => {
+      card.dataset.awardSlot = i - first + (cards.length === 2 ? 1 : 0);
+    });
+  }
+
+  function reset() {
+    target = null;
+    wheel = null;
+    rail.scrollLeft = 0;
+    update();
+  }
+
+  function layout() {
+    strip.style.setProperty('--award-visible', visibleCount());
+    strip.dataset.awardVisible = visibleCount();
+    strip.toggleAttribute('data-award-overflow', last() > 0);
+    controls.hidden = last() === 0;
+    rail.tabIndex = last() ? 0 : -1;
+    reset();
+  }
+
+  function move(direction) {
+    const index = target ?? first;
+    const destination = clamp(index + direction);
+    if (index === destination) return;
+    target = destination;
+    rail.scrollTo({
+      left: destination * step(),
+      behavior: reducedMotion.matches ? 'auto' : 'smooth'
+    });
+  }
+
+  previous.addEventListener('click', () => move(-1));
+  next.addEventListener('click', () => move(1));
+  rail.addEventListener('keydown', event => {
+    if (!last() || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    event.preventDefault();
+    move(event.key === 'ArrowLeft' ? -1 : 1);
+  });
+  rail.addEventListener('scroll', update, {passive: true});
+  rail.addEventListener('pointerdown', () => { target = null; }, {passive: true});
+  rail.addEventListener('focusin', event => {
+    const index = cards.indexOf(event.target);
+    if (index < first || index >= first + visibleCount()) target = null;
+  });
+  if (cards.length > 4) rail.addEventListener('wheel', event => {
+    const mode = event.deltaMode;
+    const {deltaX, deltaY, timeStamp} = event;
+    if (event.ctrlKey || event.metaKey || event.shiftKey || Math.abs(deltaY) <= Math.abs(deltaX)) {
+      wheel = null;
+      target = null;
+      return;
+    }
+    const direction = Math.sign(deltaY);
+    const index = target ?? first;
+    if (clamp(index + direction) === index || !event.cancelable) {
+      wheel = null;
+      return;
+    }
+    event.preventDefault();
+    if (!wheel || wheel.direction !== direction || timeStamp - wheel.lastEvent > 160) {
+      wheel = {direction, distance: 0, lastEvent: timeStamp, lastMove: -Infinity};
+    }
+    const pixelsPerUnit = mode === WheelEvent.DOM_DELTA_LINE ? 16 : mode === WheelEvent.DOM_DELTA_PAGE ? step() : 1;
+    wheel.lastEvent = timeStamp;
+    wheel.distance += Math.abs(deltaY) * pixelsPerUnit;
+    if (wheel.distance < 36 || timeStamp - wheel.lastMove < 170) return;
+    wheel.lastMove = timeStamp;
+    wheel.distance = 0;
+    move(direction);
+  }, {passive: false});
+  mobile.addEventListener('change', layout);
+  layout();
+  return reset;
 }
 
 function setupSectionBackgrounds() {
