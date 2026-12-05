@@ -2,7 +2,7 @@
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const number = value => String(value).padStart(2, '0');
-const projectUrl = project => `project.html?work=${project.id}&v=16`;
+const projectUrl = project => `project.html?work=${project.id}&v=19`;
 const projectImage = (project, imageClass = '', loading = 'lazy') => `<img class="${imageClass}" src="assets/${project.cover}" alt="${project.alt}" width="1280" height="854" loading="${loading}" draggable="false">`;
 
 const workGroups = [
@@ -31,10 +31,8 @@ function setupMenu() {
   });
 }
 
-function setupDirectory() {
-  const toggle = document.getElementById('folder-toggle');
-  const panel = document.getElementById('folder-contents');
-  document.getElementById('folder-links').innerHTML = workGroups.map((group, index) => {
+function renderDirectoryGroups(container) {
+  container.innerHTML = workGroups.map((group, index) => {
     const project = projects.find(item => item.id === group.projects[0]);
     return `<a class="folder-link" href="#project-grid" data-all-works aria-label="${group.label}，查看全部项目">
       <div class="folder-card-meta" aria-hidden="true"><span>${number(index + 1)}</span><span>YUN / 2026</span></div>
@@ -44,13 +42,20 @@ function setupDirectory() {
       <span class="folder-card-link" aria-hidden="true">查看项目 <span>↗</span></span>
     </a>`;
   }).join('');
+}
+
+function setupDirectory(section) {
+  const toggle = section.querySelector('.folder-toggle');
+  const panel = document.getElementById(toggle.getAttribute('aria-controls'));
+  const groups = panel.querySelector('[data-folder-groups]');
+  if (groups) renderDirectoryGroups(groups);
   function setOpen(open) {
     toggle.setAttribute('aria-expanded', String(open));
     panel.inert = !open;
     panel.classList.toggle('is-open', open);
   }
   toggle.addEventListener('click', () => setOpen(panel.inert));
-  document.getElementById('index').addEventListener('keydown', event => {
+  section.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || panel.inert) return;
     event.stopPropagation();
     setOpen(false);
@@ -227,7 +232,7 @@ setupMenu();
 const gallery = document.getElementById('work-list');
 if (gallery) {
   setupGallery(gallery);
-  setupDirectory();
+  document.querySelectorAll('.index-section').forEach(setupDirectory);
   setupProjectGrid();
   setupExhibitionReveal();
 }
