@@ -86,8 +86,6 @@ function setupAwardStrip(strip) {
   let target = null;
   let wheel = null;
 
-  cards.forEach((card, i) => { card.dataset.awardNumber = number(i + 1); });
-
   function update() {
     first = clamp(Math.round(rail.scrollLeft / step()));
     if (first === target) target = null;

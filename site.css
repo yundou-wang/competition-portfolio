@@ -249,6 +249,7 @@ h1, h2, h3, p, figure { margin: 0; }
   transition: transform 720ms var(--ease), opacity 300ms ease;
 }
 .award-strip[data-award-overflow] { --award-peek: calc(var(--award-size) * .25); }
+.award-strip[data-award-visible="2"]:not([data-award-overflow]) { --award-size: min(320px, 29vw, 34svh); }
 .folder-panel.is-open .award-strip { opacity: 1; pointer-events: auto; transform: translateX(-50%); }
 .award-rail {
   display: flex;
@@ -267,27 +268,14 @@ h1, h2, h3, p, figure { margin: 0; }
   position: relative;
   display: block;
   flex: 0 0 var(--award-size);
-  border: 1px solid #d7d2cf;
-  padding: 14px 13px 21px;
-  background: #fbfaf6;
-  color: #51485d;
   box-shadow: 0 8px 20px #1b232742;
   transform: translateY(var(--award-drop, 0)) rotate(var(--award-tilt, 0deg));
   scroll-snap-align: start;
   transition: transform 320ms var(--ease);
 }
-.award-item:not(:first-child)::before {
-  content: attr(data-award-number);
-  display: block;
-  margin-bottom: 10px;
-  font-size: .8rem;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-.award-item:first-child { margin-top: 14px; border: 0; padding: 0; background: transparent; }
 .award-item img { aspect-ratio: 1; object-fit: contain; }
 @media (hover: hover) {
-  .award-item[href="2025-typing-award-evidence.html"]:hover {
+  .award-item:hover {
     translate: 0 -3px;
     box-shadow: 0 13px 26px #1b23275c;
   }
@@ -755,14 +743,21 @@ h1, h2, h3, p, figure { margin: 0; }
 }
 
 @media (max-width: 700px) {
+  #index-2025:has(.award-item:nth-child(2)) { --index-size: max(700px, 100svh); }
   .award-strip { --award-size: min(74vw, 38svh); --award-padding: 14px; }
   .award-strip[data-award-overflow] { --award-peek: calc(var(--award-size) * .2); }
   .award-rail { gap: 9px; padding-block: 8px 16px; }
   .award-item { transform: none; }
-  .award-item:first-child { margin-top: 0; }
 }
 
-.evidence-page { isolation: isolate; background: #111b2b; }
+.evidence-page {
+  --evidence-backdrop: url("assets/2025-award-evening.webp");
+  isolation: isolate;
+  background: #111b2b;
+}
+.evidence-page.is-security-evidence {
+  --evidence-backdrop: url("assets/2025-information-security-lake.webp");
+}
 .evidence-page::before {
   position: fixed;
   z-index: -1;
@@ -771,7 +766,7 @@ h1, h2, h3, p, figure { margin: 0; }
   pointer-events: none;
   background:
     linear-gradient(180deg, #10182553, #10182530 36%, #10182533 76%, #10182559),
-    url("assets/2025-award-evening.webp") center 54% / cover no-repeat;
+    var(--evidence-backdrop) center 54% / cover no-repeat;
 }
 .evidence-header {
   position: sticky;
@@ -850,6 +845,10 @@ h1, h2, h3, p, figure { margin: 0; }
   .evidence-header { min-height: 64px; padding: 8px 12px; }
   .evidence-header a { gap: 5px; min-height: 44px; padding-inline: 12px; font-size: .75rem; }
   .evidence-pages { width: calc(100% - 20px); }
+}
+.is-security-evidence .evidence-pages {
+  width: min(clamp(440px, calc((100svh - 108px) * .7071), 680px), calc(100% - 24px));
+  padding-bottom: 18px;
 }
 
 @media (prefers-reduced-motion: reduce) {
