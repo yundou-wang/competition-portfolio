@@ -49,10 +49,10 @@ function setupDirectory(section) {
   const panel = document.getElementById(toggle.getAttribute('aria-controls'));
   const groups = panel.querySelector('[data-folder-groups]');
   const awards = panel.querySelector('[data-award-strip]');
-  const resetAwards = awards && setupAwardStrip(awards);
+  const prepareAwards = awards && setupAwardStrip(awards, panel);
   function setOpen(open) {
     if (open && groups && !groups.firstElementChild) renderDirectoryGroups(groups);
-    if (open && resetAwards) resetAwards();
+    if (prepareAwards) prepareAwards(open);
     toggle.setAttribute('aria-expanded', String(open));
     panel.inert = !open;
     panel.classList.toggle('is-open', open);
@@ -69,10 +69,26 @@ function setupDirectory(section) {
   });
 }
 
-function setupAwardStrip(strip) {
+function setupAwardStrip(strip, panel) {
   const rail = strip.querySelector('.award-rail');
   const cards = [...rail.children];
-  if (cards.length < 2) return;
+  const stagger = 80;
+  panel.style.setProperty('--award-close-duration', `${720 + (cards.length - 1) * stagger}ms`);
+  cards.forEach((card, i) => {
+    card.style.setProperty('--award-open-delay', `${40 + i * stagger}ms`);
+    card.style.setProperty('--award-close-delay', `${(cards.length - 1 - i) * stagger}ms`);
+  });
+
+  function alignStack() {
+    const center = rail.clientWidth / 2 + rail.scrollLeft;
+    cards.forEach(card => {
+      const offset = center - card.offsetLeft - card.offsetWidth / 2;
+      card.style.setProperty('--award-stack-x', `${offset}px`);
+    });
+  }
+
+  new ResizeObserver(alignStack).observe(rail);
+  if (cards.length < 2) return alignStack;
 
   const controls = strip.querySelector('.award-controls');
   const [previous, next] = controls.querySelectorAll('button');
@@ -81,30 +97,50 @@ function setupAwardStrip(strip) {
   const visibleCount = () => Math.min(mobile.matches ? 1 : 4, cards.length);
   const last = () => cards.length - visibleCount();
   const step = () => cards[1].offsetLeft - cards[0].offsetLeft;
+  const maxScroll = () => rail.scrollWidth - rail.clientWidth;
   const clamp = index => Math.min(Math.max(0, index), last());
-  let first = 0;
+  let first;
   let target = null;
-  let wheel = null;
+  let wheelPosition = 0;
+  let wheelFrame = 0;
 
   function update() {
-    first = clamp(Math.round(rail.scrollLeft / step()));
-    if (first === target) target = null;
+    const left = rail.scrollLeft;
+    const endOfRail = maxScroll();
+    const start = clamp(Math.round(left / step()));
+    if (target !== null && Math.abs(left - Math.min(target * step(), endOfRail)) < 1) target = null;
+    previous.disabled = left < 1;
+    next.disabled = !last() || left >= endOfRail - 1;
+    if (first === start) return;
+    first = start;
     const visible = visibleCount();
     const end = number(first + visible);
     const range = visible === 1 ? end : `${number(first + 1)}–${end}`;
     const label = `${range} / ${number(cards.length)}`;
-    if (position.value !== label) position.value = label;
-    previous.disabled = first === 0;
-    next.disabled = first === last();
+    position.value = label;
     cards.forEach((card, i) => {
       card.dataset.awardSlot = i - first + (cards.length === 2 ? 1 : 0);
     });
   }
 
+  function stopWheel() {
+    cancelAnimationFrame(wheelFrame);
+    wheelFrame = 0;
+  }
+
+  function followWheel() {
+    const distance = wheelPosition - rail.scrollLeft;
+    const finished = Math.abs(distance) < 2;
+    rail.scrollLeft = finished ? wheelPosition : rail.scrollLeft + distance * .35;
+    wheelFrame = finished ? 0 : requestAnimationFrame(followWheel);
+  }
+
   function reset() {
     target = null;
-    wheel = null;
+    stopWheel();
+    delete rail.dataset.awardBrowsing;
     rail.scrollLeft = 0;
+    first = undefined;
     update();
   }
 
@@ -115,15 +151,14 @@ function setupAwardStrip(strip) {
     controls.hidden = last() === 0;
     rail.tabIndex = last() ? 0 : -1;
     reset();
+    alignStack();
   }
 
   function move(direction) {
-    const index = target ?? first;
-    const destination = clamp(index + direction);
-    if (index === destination) return;
-    target = destination;
+    stopWheel();
+    target = clamp((target ?? first) + direction);
     rail.scrollTo({
-      left: destination * step(),
+      left: target * step(),
       behavior: reducedMotion.matches ? 'auto' : 'smooth'
     });
   }
@@ -135,41 +170,45 @@ function setupAwardStrip(strip) {
     event.preventDefault();
     move(event.key === 'ArrowLeft' ? -1 : 1);
   });
-  rail.addEventListener('scroll', update, {passive: true});
-  rail.addEventListener('pointerdown', () => { target = null; }, {passive: true});
+  rail.addEventListener('scroll', () => {
+    if (rail.scrollLeft > 0) rail.setAttribute('data-award-browsing', '');
+    update();
+  }, {passive: true});
+  rail.addEventListener('pointerdown', () => {
+    stopWheel();
+    target = null;
+  }, {passive: true});
   rail.addEventListener('focusin', event => {
     const index = cards.indexOf(event.target);
     if (index < first || index >= first + visibleCount()) target = null;
   });
   if (cards.length > 4) rail.addEventListener('wheel', event => {
     const mode = event.deltaMode;
-    const {deltaX, deltaY, timeStamp} = event;
+    const {deltaX, deltaY} = event;
     if (event.ctrlKey || event.metaKey || event.shiftKey || Math.abs(deltaY) <= Math.abs(deltaX)) {
-      wheel = null;
+      stopWheel();
       target = null;
       return;
     }
-    const direction = Math.sign(deltaY);
-    const index = target ?? first;
-    if (clamp(index + direction) === index || !event.cancelable) {
-      wheel = null;
-      return;
-    }
+    if (mobile.matches || !event.cancelable) return;
+    const left = rail.scrollLeft;
+    const endOfRail = maxScroll();
+    if ((deltaY < 0 && left < 1) || (deltaY > 0 && left >= endOfRail - 1)) return;
     event.preventDefault();
-    if (!wheel || wheel.direction !== direction || timeStamp - wheel.lastEvent > 160) {
-      wheel = {direction, distance: 0, lastEvent: timeStamp, lastMove: -Infinity};
-    }
+    target = null;
     const pixelsPerUnit = mode === WheelEvent.DOM_DELTA_LINE ? 16 : mode === WheelEvent.DOM_DELTA_PAGE ? step() : 1;
-    wheel.lastEvent = timeStamp;
-    wheel.distance += Math.abs(deltaY) * pixelsPerUnit;
-    if (wheel.distance < 36 || timeStamp - wheel.lastMove < 170) return;
-    wheel.lastMove = timeStamp;
-    wheel.distance = 0;
-    move(direction);
+    const start = wheelFrame && Math.sign(wheelPosition - left) === Math.sign(deltaY) ? wheelPosition : left;
+    wheelPosition = Math.round(Math.min(Math.max(start + deltaY * pixelsPerUnit, 0), endOfRail));
+    if (reducedMotion.matches) rail.scrollLeft = wheelPosition;
+    else if (!wheelFrame) wheelFrame = requestAnimationFrame(followWheel);
   }, {passive: false});
   mobile.addEventListener('change', layout);
   layout();
-  return reset;
+  return open => {
+    if (open) reset();
+    else stopWheel();
+    alignStack();
+  };
 }
 
 function setupSectionBackgrounds() {
