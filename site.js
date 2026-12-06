@@ -5,13 +5,6 @@ const number = value => String(value).padStart(2, '0');
 const projectUrl = project => `project.html?work=${project.id}&v=24`;
 const projectImage = (project, imageClass = '', loading = 'lazy') => `<img class="${imageClass}" src="assets/${project.cover}" alt="${project.alt}" width="1280" height="854" loading="${loading}" draggable="false">`;
 
-const workGroups = [
-  {label: 'UI 设计', english: 'Interface', projectId: 'tide'},
-  {label: '平面设计', english: 'Graphic Design', projectId: 'soft-signal'},
-  {label: '电商设计', english: 'E-commerce', projectId: 'still-objects'},
-  {label: '其他设计', english: 'Other Work', projectId: 'afterlight'}
-];
-
 function setupMenu() {
   const toggle = document.querySelector('.menu-toggle');
   if (!toggle) return;
@@ -31,36 +24,27 @@ function setupMenu() {
   });
 }
 
-function renderDirectoryGroups(container) {
-  container.innerHTML = workGroups.map((group, index) => {
-    const project = projects.find(item => item.id === group.projectId);
-    return `<a class="folder-link" href="${projectUrl(project)}" aria-label="${group.label}，查看${project.title}">
-      <div class="folder-card-meta" aria-hidden="true"><span>${number(index + 1)}</span><span>YUN / 2026</span></div>
-      ${projectImage(project)}
-      <div class="folder-card-name"><span>${group.english}</span><strong>${group.label}</strong></div>
-      <p>${project.subtitle}</p>
-      <span class="folder-card-link" aria-hidden="true">查看${project.title} <span>↗</span></span>
-    </a>`;
-  }).join('');
-}
-
 function setupDirectory(section) {
   const toggle = section.querySelector('.folder-toggle');
   const panel = document.getElementById(toggle.getAttribute('aria-controls'));
-  const groups = panel.querySelector('[data-folder-groups]');
   const awards = panel.querySelector('[data-award-strip]');
   const prepareAwards = awards && setupAwardStrip(awards, panel);
   function setOpen(open) {
-    if (open && groups && !groups.firstElementChild) renderDirectoryGroups(groups);
     if (prepareAwards) prepareAwards(open);
     toggle.setAttribute('aria-expanded', String(open));
     panel.inert = !open;
     panel.classList.toggle('is-open', open);
   }
   toggle.addEventListener('click', () => setOpen(panel.inert));
-  if (section.id === 'index-2025' && new URLSearchParams(location.search).get('folder') === '2025') {
-    setOpen(true);
+  const url = new URL(location.href);
+  const year = section.dataset.folderYear;
+  if (year === '2026' && (url.searchParams.get('folder') === '2025' || url.hash === '#index-2025')) {
+    url.searchParams.set('folder', '2026');
+    url.hash = section.id;
+    history.replaceState(history.state, '', url);
+    section.scrollIntoView({behavior:'instant'});
   }
+  if (url.searchParams.get('folder') === year) setOpen(true);
   section.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || panel.inert) return;
     event.stopPropagation();
@@ -397,6 +381,6 @@ const gallery = document.getElementById('work-list');
 if (gallery) {
   setupSectionBackgrounds();
   setupGallery(gallery);
-  document.querySelectorAll('.index-section').forEach(setupDirectory);
+  document.querySelectorAll('[data-folder-year]').forEach(setupDirectory);
   setupExhibitionReveal();
 }
