@@ -58,6 +58,9 @@ function setupDirectory(section) {
     panel.classList.toggle('is-open', open);
   }
   toggle.addEventListener('click', () => setOpen(panel.inert));
+  if (section.id === 'index-2025' && new URLSearchParams(location.search).get('folder') === '2025') {
+    setOpen(true);
+  }
   section.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || panel.inert) return;
     event.stopPropagation();
