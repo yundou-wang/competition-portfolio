@@ -163,7 +163,7 @@ function setupAwardStrip(strip, panel) {
     target = null;
   }, {passive: true});
   rail.addEventListener('focusin', event => {
-    const index = cards.indexOf(event.target);
+    const index = cards.indexOf(event.target.closest('.award-slot'));
     if (index < first || index >= first + visibleCount()) target = null;
   });
   if (cards.length > 4) rail.addEventListener('wheel', event => {
