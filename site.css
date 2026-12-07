@@ -725,6 +725,9 @@ h1, h2, h3, p, figure { margin: 0; }
 .evidence-page.is-xuechuang-evidence {
   --evidence-backdrop: url("assets/2026-xuechuang-award-lake.webp");
 }
+.evidence-page.is-ad-art-evidence {
+  --evidence-backdrop: url("assets/2026-ad-art-award-pasture.webp");
+}
 .evidence-page::before {
   position: fixed;
   z-index: -1;
