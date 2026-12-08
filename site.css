@@ -747,6 +747,24 @@ h1, h2, h3, p, figure { margin: 0; }
 .evidence-page.is-challenge-cup-evidence {
   --evidence-backdrop: url("assets/2026-challenge-cup-award-lake.webp");
 }
+.evidence-page.is-jinzhou-research-evidence {
+  --evidence-backdrop: url("assets/2026-jinzhou-research-coast.webp");
+}
+.evidence-page.is-guochao-design-evidence {
+  --evidence-backdrop: url("assets/2026-guochao-design-award-coast.webp");
+}
+.evidence-page.is-ad-art-provincial-evidence {
+  --evidence-backdrop: url("assets/2026-ad-art-provincial-award-splash.webp");
+}
+.evidence-page.is-enterprise-cloud-evidence {
+  --evidence-backdrop: url("assets/2026-enterprise-cloud-snow.webp");
+}
+.evidence-page.is-iteach-evidence {
+  --evidence-backdrop: url("assets/2026-iteach-award-street.webp");
+}
+.evidence-page.is-data-structures-evidence {
+  --evidence-backdrop: url("assets/2026-data-structures-award-city.webp");
+}
 .evidence-page.is-sports-plus-evidence {
   --evidence-backdrop: url("assets/2026-sports-plus-award-mountain.webp");
 }
