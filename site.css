@@ -747,6 +747,9 @@ h1, h2, h3, p, figure { margin: 0; }
 .evidence-page.is-challenge-cup-evidence {
   --evidence-backdrop: url("assets/2026-challenge-cup-award-lake.webp");
 }
+.evidence-page.is-sports-plus-evidence {
+  --evidence-backdrop: url("assets/2026-sports-plus-award-mountain.webp");
+}
 .evidence-page.is-smart-agriculture-evidence,
 .evidence-page.is-smart-agriculture-provincial-evidence {
   --evidence-backdrop: url("assets/2026-smart-agriculture-award-ice.webp");
