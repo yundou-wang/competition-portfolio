@@ -141,10 +141,12 @@ function setupAwardStrip(strip, panel) {
   function move(direction) {
     stopWheel();
     target = clamp((target ?? first) + direction);
+    const smooth = !reducedMotion.matches;
     rail.scrollTo({
       left: target * step(),
-      behavior: reducedMotion.matches ? 'auto' : 'smooth'
+      behavior: smooth ? 'smooth' : 'auto'
     });
+    if (!smooth) update();
   }
 
   previous.addEventListener('click', () => move(-1));

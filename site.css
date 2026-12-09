@@ -774,6 +774,18 @@ h1, h2, h3, p, figure { margin: 0; }
 .evidence-page.is-vr-new-media-evidence {
   --evidence-backdrop: url("assets/2026-vr-new-media-award-pavilion.webp");
 }
+.evidence-page.is-agricultural-economics-evidence {
+  --evidence-backdrop: url("assets/2026-agricultural-economics-award-forest.webp");
+}
+.evidence-page.is-health-science-design-evidence {
+  --evidence-backdrop: url("assets/2026-health-science-design-award-stone-gate.webp");
+}
+.evidence-page.is-liaoning-story-packaging-evidence {
+  --evidence-backdrop: url("assets/2026-liaoning-story-packaging-award-bamboo-pavilion.webp");
+}
+.evidence-page.is-medical-health-innovation-evidence {
+  --evidence-backdrop: url("assets/2026-medical-health-innovation-award-pond.webp");
+}
 .evidence-page.is-smart-agriculture-evidence,
 .evidence-page.is-smart-agriculture-provincial-evidence {
   --evidence-backdrop: url("assets/2026-smart-agriculture-award-ice.webp");
@@ -898,6 +910,17 @@ h1, h2, h3, p, figure { margin: 0; }
   border-radius: 99px;
   background: #d90018;
   pointer-events: none;
+}
+.evidence-table-highlight {
+  position: absolute;
+  inset: var(--highlight-inset, 37.93% 15.10% auto 15.78%);
+  height: var(--highlight-height, 4.59%);
+  border: 2px solid #f10e1b;
+  pointer-events: none;
+}
+.is-medical-health-innovation-evidence .evidence-table-highlight {
+  --highlight-inset: 60.89% .67% auto .67%;
+  --highlight-height: 14.56%;
 }
 
 @media (prefers-reduced-motion: reduce) {
