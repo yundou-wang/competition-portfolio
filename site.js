@@ -71,8 +71,10 @@ function setupAwardStrip(strip, panel) {
     });
   }
 
-  new ResizeObserver(alignStack).observe(rail);
-  if (cards.length < 2) return alignStack;
+  if (cards.length < 2) {
+    new ResizeObserver(alignStack).observe(rail);
+    return alignStack;
+  }
 
   const controls = strip.querySelector('.award-controls');
   const [previous, next] = controls.querySelectorAll('button');
@@ -91,10 +93,11 @@ function setupAwardStrip(strip, panel) {
   function update() {
     const left = rail.scrollLeft;
     const endOfRail = maxScroll();
-    const start = clamp(Math.round(left / step()));
-    if (target !== null && Math.abs(left - Math.min(target * step(), endOfRail)) < 1) target = null;
+    const spacing = step();
+    const start = spacing > 0 ? clamp(Math.round(left / spacing)) : 0;
+    if (target !== null && Math.abs(left - Math.min(target * spacing, endOfRail)) < 1) target = null;
     previous.disabled = left < 1;
-    next.disabled = !last() || left >= endOfRail - 1;
+    next.disabled = spacing <= 0 || !last() || left >= endOfRail - 1;
     if (first === start) return;
     first = start;
     const visible = visibleCount();
@@ -189,6 +192,12 @@ function setupAwardStrip(strip, panel) {
     else if (!wheelFrame) wheelFrame = requestAnimationFrame(followWheel);
   }, {passive: false});
   mobile.addEventListener('change', layout);
+  const awardResize = new ResizeObserver(() => {
+    alignStack();
+    update();
+  });
+  awardResize.observe(rail);
+  awardResize.observe(cards[0]);
   layout();
   return open => {
     if (open) reset();
