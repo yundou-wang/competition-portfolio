@@ -771,6 +771,9 @@ h1, h2, h3, p, figure { margin: 0; }
 .evidence-page.is-opera-heritage-evidence {
   --evidence-backdrop: url("assets/2026-opera-heritage-award-bamboo.webp");
 }
+.evidence-page.is-opera-heritage-provincial-evidence {
+  --evidence-backdrop: url("assets/2026-opera-heritage-provincial-award-street.webp");
+}
 .evidence-page.is-vr-new-media-evidence {
   --evidence-backdrop: url("assets/2026-vr-new-media-award-pavilion.webp");
 }
@@ -785,6 +788,21 @@ h1, h2, h3, p, figure { margin: 0; }
 }
 .evidence-page.is-medical-health-innovation-evidence {
   --evidence-backdrop: url("assets/2026-medical-health-innovation-award-pond.webp");
+}
+.evidence-page.is-innovation-methods-evidence {
+  --evidence-backdrop: url("assets/2026-innovation-methods-award-pavilion.webp");
+}
+.evidence-page.is-social-work-evidence {
+  --evidence-backdrop: url("assets/2026-social-work-award-pavilion.webp");
+}
+.evidence-page.is-engineering-practice-evidence {
+  --evidence-backdrop: url("assets/2026-engineering-practice-award-snow-coast.webp");
+}
+.evidence-page.is-digital-media-solar-system-evidence {
+  --evidence-backdrop: url("assets/2026-digital-media-solar-system-award-winter-lake.webp");
+}
+.evidence-page.is-smart-ocean-evidence {
+  --evidence-backdrop: url("assets/2026-smart-ocean-award-winter-coast.webp");
 }
 .evidence-page.is-smart-agriculture-evidence,
 .evidence-page.is-smart-agriculture-provincial-evidence {
