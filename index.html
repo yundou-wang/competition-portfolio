@@ -22,9 +22,9 @@
       document.head.append(hint);
     }
   </script>
-  <link rel="stylesheet" href="site.css?v=70-covers">
+  <link rel="stylesheet" href="site.css?v=71-browse">
   <script src="projects.js?v=24" defer></script>
-  <script src="site.js?v=44-covers" defer></script>
+  <script src="site.js?v=45-browse" defer></script>
 </head>
 <body class="home-page">
   <a class="skip-link" href="#main">跳到内容</a>
@@ -413,7 +413,15 @@
                 </div>
                 <div class="award-controls" hidden>
                   <button type="button" aria-controls="award-rail-2026" aria-label="浏览前一张获奖图片">←</button>
-                  <output aria-live="polite"></output>
+                  <div class="award-number">
+                    <button type="button" class="award-jump" title="输入编号跳转" aria-label="输入编号跳转" aria-expanded="false">
+                      <output aria-live="polite"></output>
+                    </button>
+                    <form hidden>
+                      <input type="text" inputmode="numeric" enterkeyhint="go" autocomplete="off" aria-label="作品编号">
+                      <span></span>
+                    </form>
+                  </div>
                   <button type="button" aria-controls="award-rail-2026" aria-label="浏览后一张获奖图片">→</button>
                 </div>
               </div>

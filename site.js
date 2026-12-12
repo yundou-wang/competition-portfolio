@@ -29,7 +29,12 @@ function setupDirectory(section) {
   const panel = document.getElementById(toggle.getAttribute('aria-controls'));
   const awards = panel.querySelector('[data-award-strip]');
   const prepareAwards = awards && setupAwardStrip(awards, panel);
-  function setOpen(open) {
+  const year = section.dataset.folderYear;
+  function setOpen(open, remember = true) {
+    if (remember) {
+      const folders = {...history.state?.folders, [year]: open};
+      history.replaceState({...history.state, folders}, '');
+    }
     panel.inert = !open;
     if (prepareAwards) prepareAwards(open);
     toggle.setAttribute('aria-expanded', String(open));
@@ -37,14 +42,13 @@ function setupDirectory(section) {
   }
   toggle.addEventListener('click', () => setOpen(panel.inert));
   const url = new URL(location.href);
-  const year = section.dataset.folderYear;
   if (year === '2026' && (url.searchParams.get('folder') === '2025' || url.hash === '#index-2025')) {
     url.searchParams.set('folder', '2026');
     url.hash = section.id;
     history.replaceState(history.state, '', url);
     section.scrollIntoView({behavior:'instant'});
   }
-  if (url.searchParams.get('folder') === year) setOpen(true);
+  if (history.state?.folders?.[year] ?? (url.searchParams.get('folder') === year)) setOpen(true, false);
   section.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || panel.inert) return;
     event.stopPropagation();
@@ -66,7 +70,9 @@ function setupAwardStrip(strip, panel) {
     const view = rail.getBoundingClientRect();
     const center = (view.left + view.right) / 2;
     const visible = [];
-    for (const card of cards) {
+    const start = Math.max(0, Math.floor(rail.scrollLeft / (cards[0].getBoundingClientRect().width + (parseFloat(getComputedStyle(rail).columnGap) || 0))) - 1);
+    for (let i = start; i < cards.length; i++) {
+      const card = cards[i];
       const rect = card.getBoundingClientRect();
       if (rect.left >= view.right) break;
       if (rect.right > view.left) {
@@ -91,20 +97,40 @@ function setupAwardStrip(strip, panel) {
   if (cards.length < 2) return prepareMotion;
 
   const controls = strip.querySelector('.award-controls');
-  const [previous, next] = controls.querySelectorAll('button');
+  const [previous, next] = controls.querySelectorAll(':scope > button');
   const position = controls.querySelector('output');
   const mobile = matchMedia('(max-width: 700px)');
   const visibleCount = () => Math.min(mobile.matches ? 1 : 4, cards.length);
   const last = () => cards.length - visibleCount();
-  const step = () => cards[1].offsetLeft - cards[0].offsetLeft;
+  const step = () => (cards.at(-1).offsetLeft - cards[0].offsetLeft) / (cards.length - 1);
   const maxScroll = () => rail.scrollWidth - rail.clientWidth;
   const clamp = index => Math.min(Math.max(0, index), last());
+  const key = 'award-position:' + location.pathname.replace(/[^/]*$/, '') + panel.id;
+  let anchor = 0;
+  let offset = 0;
+  let columns = visibleCount();
+  let spacing = 0;
   let first;
+  // A tab remembers its own year and position. Private browsing may deny storage.
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(key));
+    if (Number.isInteger(saved?.anchor) && saved.anchor >= 0 && saved.anchor < cards.length) {
+      anchor = saved.anchor;
+      offset = saved.columns === columns && Number.isFinite(saved.offset) ? clamp(saved.offset) : anchor;
+    }
+  } catch {}
+
+  function save() {
+    try { sessionStorage.setItem(key, JSON.stringify({anchor, offset, columns})); } catch {}
+  }
+  window.addEventListener('pagehide', save);
+  rail.addEventListener('scrollend', save);
   let target = null;
   let wheelPosition = 0;
   let wheelFrame = 0;
   let lockedLeft = 0;
   let nearby = false;
+  let placing = false;
   let pending = 0;
   let slots = [];
   const covers = cards.map(card => card.querySelector('img'));
@@ -115,31 +141,58 @@ function setupAwardStrip(strip, panel) {
     if (img.complete && !img.naturalWidth) useOriginal();
   }
 
-  function loadWindow(direction) {
+  let lastMove = 0;
+  let idleId;
+  const loaded = new Set();
+  const suspended = new WeakMap();
+
+  function requestCover(img, priority) {
+    if (!img) return;
+    loaded.add(img);
+    if (img.fetchPriority !== priority) img.fetchPriority = priority;
+    if (img.loading !== 'eager') img.loading = 'eager';
+    const source = suspended.get(img);
+    if (source) {
+      if (source.srcset) img.srcset = source.srcset;
+      img.src = source.src;
+      suspended.delete(img);
+    }
+  }
+
+  function loadWindow(direction, fast = false) {
     if (!nearby || panel.inert) return;
     const start = first ?? 0;
     const end = start + visibleCount();
     const batch = ++pending;
     // Include the partially exposed cards at both edges.
     const onScreen = covers.slice(Math.max(0, start - 1), end + 1);
-    for (const img of onScreen) {
-      img.fetchPriority = 'high';
-      img.loading = 'eager';
-    }
-    if (navigator.connection?.saveData) return;
+    for (const img of onScreen) requestCover(img, 'high');
+    const count = navigator.connection?.saveData ? 0 : fast ? 7 : 4;
     const ahead = direction > 0
-      ? covers.slice(end + 1, end + 5)
-      : covers.slice(Math.max(0, start - 5), Math.max(0, start - 1));
+      ? covers.slice(end + 1, end + 1 + count)
+      : covers.slice(Math.max(0, start - 1 - count), Math.max(0, start - 1)).reverse();
     const preload = () => {
       if (batch !== pending || panel.inert || !nearby) return;
-      for (const img of ahead) {
-        if (img.complete || img.loading === 'eager') continue;
-        img.fetchPriority = 'low';
-        img.loading = 'eager';
+      for (const img of ahead) requestCover(img, 'low');
+      // Retain a buffer for reversing direction, release distant mobile images.
+      if (!mobile.matches || loaded.size <= 25) return;
+      const keep = new Set(covers.slice(Math.max(0, start - 12), end + 12));
+      for (const img of loaded) {
+        if (keep.has(img) || !img.complete || !img.naturalWidth) continue;
+        suspended.set(img, {src: img.getAttribute('src'), srcset: img.srcset});
+        img.loading = 'lazy';
+        img.removeAttribute('srcset');
+        img.removeAttribute('src');
+        loaded.delete(img);
       }
     };
-    if ('requestIdleCallback' in window) requestIdleCallback(preload, {timeout: 500});
-    else setTimeout(preload, 120);
+    if ('requestIdleCallback' in window) {
+      window.cancelIdleCallback?.(idleId);
+      idleId = requestIdleCallback(preload, {timeout: fast ? 120 : 500});
+    } else {
+      clearTimeout(idleId);
+      idleId = setTimeout(preload, fast ? 50 : 120);
+    }
   }
 
   if ('IntersectionObserver' in window) {
@@ -152,12 +205,17 @@ function setupAwardStrip(strip, panel) {
   function update() {
     const left = rail.scrollLeft;
     const endOfRail = maxScroll();
-    const spacing = step();
+    if (columns !== visibleCount() || spacing !== step()) return layout();
     const start = spacing > 0 ? clamp(Math.round(left / spacing)) : 0;
     if (target !== null && Math.abs(left - Math.min(target * spacing, endOfRail)) < 1) target = null;
     previous.disabled = left < 1;
     next.disabled = spacing <= 0 || !last() || left >= endOfRail - 1;
+    offset = spacing ? left / spacing : 0;
     if (first === start) return;
+    if (!rotating && (anchor < start || anchor >= start + columns)) anchor = start;
+    const now = performance.now();
+    const fast = first !== undefined && (Math.abs(first - start) > 1 || now - lastMove < 150);
+    lastMove = now;
     const direction = start < first ? -1 : 1;
     first = start;
     const visible = visibleCount();
@@ -165,6 +223,7 @@ function setupAwardStrip(strip, panel) {
     const range = visible === 1 ? end : `${number(first + 1)}–${end}`;
     const label = `${range} / ${number(cards.length)}`;
     position.value = label;
+    jump.setAttribute('aria-label', label + '，输入编号跳转');
     const from = Math.max(0, first - 1);
     const nextSlots = cards.slice(from, first + 5);
     for (const card of slots) {
@@ -174,7 +233,7 @@ function setupAwardStrip(strip, panel) {
     slots.forEach((card, i) => {
       card.dataset.awardSlot = from + i - first + (cards.length === 2 ? 1 : 0);
     });
-    loadWindow(direction);
+    loadWindow(direction, fast);
   }
 
   function stopWheel() {
@@ -189,28 +248,114 @@ function setupAwardStrip(strip, panel) {
     wheelFrame = finished ? 0 : requestAnimationFrame(followWheel);
   }
 
-  function reset() {
-    target = null;
-    lockedLeft = 0;
+  function place() {
     stopWheel();
-    delete rail.dataset.awardBrowsing;
-    rail.scrollTo({left: 0, behavior: 'instant'});
+    target = null;
+    const start = clamp(Math.round(offset));
+    if (anchor < start || anchor >= start + columns) offset = anchor;
+    lockedLeft = Math.min(maxScroll(), clamp(offset) * spacing);
+    rail.scrollTo({left: lockedLeft, behavior: 'instant'});
     first = undefined;
     update();
   }
 
+  let resizeFrame;
+  let rotating = false;
   function layout() {
-    strip.style.setProperty('--award-visible', visibleCount());
-    strip.dataset.awardVisible = visibleCount();
+    if (columns !== visibleCount()) {
+      // Scroll snapping may still use the old rail width during rotation.
+      rotating = true;
+      offset = anchor;
+      cancelAnimationFrame(resizeFrame);
+      resizeFrame = requestAnimationFrame(() => {
+        resizeFrame = requestAnimationFrame(() => {
+          rotating = false;
+          offset = anchor;
+          spacing = step();
+          place();
+        });
+      });
+    }
+    columns = visibleCount();
+    strip.style.setProperty('--award-visible', columns);
+    strip.dataset.awardVisible = columns;
     strip.toggleAttribute('data-award-overflow', last() > 0);
     controls.hidden = last() === 0;
     rail.tabIndex = last() ? 0 : -1;
-    reset();
+    spacing = step();
+    place();
   }
+
+  const jump = controls.querySelector('.award-jump');
+  const form = controls.querySelector('form');
+  const input = form.querySelector('input');
+  form.querySelector('span').textContent = '/ ' + cards.length;
+  input.setAttribute('aria-label', '输入作品编号，1 到 ' + cards.length);
+  function finishJump(focus = false) {
+    form.hidden = true;
+    jump.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('aria-invalid');
+    input.setCustomValidity('');
+    if (focus) jump.focus({preventScroll: true});
+  }
+  jump.addEventListener('click', () => {
+    jump.setAttribute('aria-expanded', 'true');
+    form.hidden = false;
+    input.value = number(first + 1);
+    input.focus({preventScroll: true});
+    input.select();
+  });
+  input.addEventListener('blur', () => finishJump());
+  input.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    event.stopPropagation();
+    event.preventDefault();
+    finishJump(true);
+  });
+  input.addEventListener('input', () => {
+    input.removeAttribute('aria-invalid');
+    input.setCustomValidity('');
+  });
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const value = input.value.trim();
+    const index = Number(value) - 1;
+    if (!/^\d+$/.test(value) || index < 0 || index >= cards.length) {
+      input.setAttribute('aria-invalid', 'true');
+      input.setCustomValidity('请输入 1 到 ' + cards.length + ' 之间的整数');
+      input.reportValidity();
+      input.select();
+      return;
+    }
+    finishJump(true);
+    anchor = index;
+    offset = index;
+    place();
+    save();
+  });
+
+  let touch;
+  rail.addEventListener('pointerdown', event => {
+    touch = event.pointerType === 'touch' ? {x: event.clientX, y: event.clientY} : null;
+  }, {passive: true});
+  rail.addEventListener('pointermove', event => {
+    if (touch && Math.hypot(event.clientX - touch.x, event.clientY - touch.y) > 10) touch.moved = true;
+  }, {passive: true});
+  rail.addEventListener('click', event => {
+    if (event.detail && touch?.moved) {
+      event.preventDefault();
+      return;
+    }
+    const index = cards.indexOf(event.target.closest('.award-slot'));
+    if (index < 0) return;
+    anchor = index;
+    save();
+  }, true);
 
   function move(direction) {
     stopWheel();
     target = clamp((target ?? first) + direction);
+    requestCover(covers[direction > 0 ? target + columns - 1 : target], 'high');
     const smooth = !reducedMotion.matches;
     rail.scrollTo({
       left: target * step(),
@@ -232,7 +377,7 @@ function setupAwardStrip(strip, panel) {
       if (Math.abs(rail.scrollLeft - lockedLeft) > 1) rail.scrollLeft = lockedLeft;
       return;
     }
-    if (rail.scrollLeft > 0) rail.setAttribute('data-award-browsing', '');
+    if (rail.scrollLeft > 0 && !rail.hasAttribute('data-award-browsing') && !placing) rail.setAttribute('data-award-browsing', '');
     update();
   }, {passive: true});
   rail.addEventListener('pointerdown', () => {
@@ -264,14 +409,25 @@ function setupAwardStrip(strip, panel) {
     else if (!wheelFrame) wheelFrame = requestAnimationFrame(followWheel);
   }, {passive: false});
   mobile.addEventListener('change', layout);
-  const awardResize = new ResizeObserver(update);
+  const awardResize = new ResizeObserver(() => {
+    if (spacing !== step() || columns !== visibleCount()) layout();
+    else if (!panel.inert) update();
+  });
   awardResize.observe(rail);
   awardResize.observe(cards[0]);
   layout();
+  window.addEventListener('pageshow', event => {
+    if (event.persisted && !panel.inert) place();
+  });
   return open => {
     if (open) {
-      reset();
+      delete rail.dataset.awardBrowsing;
+      placing = true;
+      place();
+      requestAnimationFrame(() => { placing = false; });
     } else {
+      finishJump();
+      save();
       stopWheel();
       target = null;
       lockedLeft = rail.scrollLeft;
