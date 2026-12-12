@@ -1,0 +1,12 @@
+.award-viewer { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:6px; }
+.award-viewer .page-prompt { flex-basis:100%; color:#fff; font-weight:600; text-align:center; font-size:.86rem; text-shadow:0 1px 5px #000; }
+.award-viewer input { position:absolute; width:1px; height:1px; opacity:0; }
+.award-viewer label { display:grid; place-items:center; width:36px; height:36px; font-size:.9rem; color:#fff; background:#0b203dc9; border:1px solid #ffffff6e; border-radius:50%; cursor:pointer; }
+.award-viewer input:focus-visible + label { outline:3px solid #94dcff; outline-offset:2px; }
+.award-viewer input:checked + label { color:#102c46; background:#fff; font-weight:700; }
+.award-viewer figure { display:none; margin-top:8px; flex:0 0 100%; min-width:0; order:2; }
+.award-viewer input:checked + label + figure { display:block; }
+.award-viewer .award-mark { position:absolute; box-sizing:border-box; border:2px solid #ed1420; pointer-events:none; }
+.award-viewer .evidence-table-sheet { display:block; }
+.award-viewer img { cursor:zoom-in; }
+@media(max-width:380px){ .award-viewer {gap:4px} .award-viewer label {width:30px;height:32px;} }
