@@ -7,6 +7,7 @@
   <meta name="theme-color" content="#efeee9">
   <title>芸王比赛目录</title>
   <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48 64x64">
+  <link rel="preload" href="site.css?v=70-covers" as="style">
   <script>
     // Start the deep-linked section's photo while the stylesheet is in flight.
     const sectionPhoto = new Map([
@@ -20,6 +21,29 @@
       hint.as = 'image';
       hint.href = 'assets/' + sectionPhoto;
       document.head.append(hint);
+    }
+    // Only start visible covers early on a direct link to the open folder.
+    const folder = new URLSearchParams(location.search).get('folder');
+    if (location.hash === '#index-2025' ||
+        (location.hash === '#index' && (folder === '2026' || folder === '2025'))) {
+      const covers = [
+        '2025-typing-award',
+        '2025-information-security-award',
+        '2026-energy-award',
+        '2026-energy-second-award',
+        '2026-energy-third-award'
+      ];
+      const visible = matchMedia('(max-width: 700px)').matches ? 2 : 5;
+      for (const name of covers.slice(0, visible)) {
+        const hint = document.createElement('link');
+        if (!('imageSrcset' in hint)) break;
+        hint.rel = 'preload';
+        hint.as = 'image';
+        hint.type = 'image/webp';
+        hint.imageSizes = '(max-width: 700px) min(74vw, 38svh), min(254px, 19vw, 29svh)';
+        hint.imageSrcset = `assets/${name}-640.webp 640w, assets/${name}-1254.webp 1254w`;
+        document.head.append(hint);
+      }
     }
   </script>
   <link rel="stylesheet" href="site.css?v=70-covers">
