@@ -3,7 +3,7 @@
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const number = value => String(value).padStart(2, '0');
 const projectUrl = project => `project.html?work=${project.id}&v=24`;
-const projectImage = (project, imageClass = '', loading = 'lazy') => `<img class="${imageClass}" src="assets/${project.cover}" alt="${project.alt}" width="1280" height="854" loading="${loading}" draggable="false">`;
+const projectImage = (project, imageClass = '', loading = 'lazy', deferred = false) => `<img class="${imageClass}" ${deferred ? 'data-src' : 'src'}="assets/${project.cover}" alt="${project.alt}" width="1280" height="854" loading="${loading}" draggable="false">`;
 
 function setupMenu() {
   const toggle = document.querySelector('.menu-toggle');
@@ -104,6 +104,50 @@ function setupAwardStrip(strip, panel) {
   let wheelPosition = 0;
   let wheelFrame = 0;
   let lockedLeft = 0;
+  let nearby = false;
+  let pending = 0;
+  let slots = [];
+  const covers = cards.map(card => card.querySelector('img'));
+  for (const img of covers) {
+    if (!img.srcset) continue;
+    const useOriginal = () => img.removeAttribute('srcset');
+    img.addEventListener('error', useOriginal, {once: true});
+    if (img.complete && !img.naturalWidth) useOriginal();
+  }
+
+  function loadWindow(direction) {
+    if (!nearby || panel.inert) return;
+    const start = first ?? 0;
+    const end = start + visibleCount();
+    const batch = ++pending;
+    // Include the partially exposed cards at both edges.
+    const onScreen = covers.slice(Math.max(0, start - 1), end + 1);
+    for (const img of onScreen) {
+      img.fetchPriority = 'high';
+      img.loading = 'eager';
+    }
+    if (navigator.connection?.saveData) return;
+    const ahead = direction > 0
+      ? covers.slice(end + 1, end + 5)
+      : covers.slice(Math.max(0, start - 5), Math.max(0, start - 1));
+    const preload = () => {
+      if (batch !== pending || panel.inert || !nearby) return;
+      for (const img of ahead) {
+        if (img.complete || img.loading === 'eager') continue;
+        img.fetchPriority = 'low';
+        img.loading = 'eager';
+      }
+    };
+    if ('requestIdleCallback' in window) requestIdleCallback(preload, {timeout: 500});
+    else setTimeout(preload, 120);
+  }
+
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(([entry]) => {
+      nearby = entry.isIntersecting;
+      if (nearby) loadWindow(1);
+    }, {rootMargin: '100px 0px'}).observe(rail);
+  } else nearby = true;
 
   function update() {
     const left = rail.scrollLeft;
@@ -114,15 +158,23 @@ function setupAwardStrip(strip, panel) {
     previous.disabled = left < 1;
     next.disabled = spacing <= 0 || !last() || left >= endOfRail - 1;
     if (first === start) return;
+    const direction = start < first ? -1 : 1;
     first = start;
     const visible = visibleCount();
     const end = number(first + visible);
     const range = visible === 1 ? end : `${number(first + 1)}–${end}`;
     const label = `${range} / ${number(cards.length)}`;
     position.value = label;
-    cards.forEach((card, i) => {
-      card.dataset.awardSlot = i - first + (cards.length === 2 ? 1 : 0);
+    const from = Math.max(0, first - 1);
+    const nextSlots = cards.slice(from, first + 5);
+    for (const card of slots) {
+      if (!nextSlots.includes(card)) delete card.dataset.awardSlot;
+    }
+    slots = nextSlots;
+    slots.forEach((card, i) => {
+      card.dataset.awardSlot = from + i - first + (cards.length === 2 ? 1 : 0);
     });
+    loadWindow(direction);
   }
 
   function stopWheel() {
@@ -231,20 +283,37 @@ function setupAwardStrip(strip, panel) {
 
 function setupSectionBackgrounds() {
   const sections = document.querySelectorAll('[data-deferred-background]');
-  const show = section => section.removeAttribute('data-deferred-background');
+  function show(section) {
+    if (!section?.hasAttribute('data-deferred-background')) return;
+    section.removeAttribute('data-deferred-background');
+    for (const img of section.querySelectorAll('img[data-src]')) {
+      img.src = img.dataset.src;
+      delete img.dataset.src;
+    }
+  }
   if (!('IntersectionObserver' in window)) {
     sections.forEach(show);
     return;
   }
 
+  // Adjacent full-height sections share an edge even when only one is visible.
   const observer = new IntersectionObserver(entries => {
     entries.forEach(({target, isIntersecting}) => {
       if (!isIntersecting) return;
       show(target);
       observer.unobserve(target);
     });
-  }, {rootMargin: '150px 0px'});
+  }, {rootMargin: '-1px 0px'});
   sections.forEach(section => observer.observe(section));
+  const sectionFor = hash => document.getElementById(hash.slice(1))?.closest('section');
+  show(sectionFor(location.hash));
+  for (const link of document.querySelectorAll('a[href^="#"]')) {
+    const target = sectionFor(link.hash);
+    if (!target) continue;
+    for (const event of ['pointerenter', 'focus', 'click']) {
+      link.addEventListener(event, () => show(target), {once: true});
+    }
+  }
 }
 
 function setupExhibitionReveal() {
@@ -274,7 +343,7 @@ function setupGallery(track) {
   track.innerHTML = projects.map(project => `
     <article class="work-card">
       <a href="${projectUrl(project)}" draggable="false" aria-label="${project.title}：${project.category}" style="--project-tint:${project.tint}">
-        ${projectImage(project)}
+        ${projectImage(project, '', 'lazy', true)}
         <div class="work-card-meta"><span>${project.category}</span><h3>${project.title}</h3></div>
       </a>
     </article>`).join('');
@@ -413,8 +482,8 @@ function setupGallery(track) {
 setupMenu();
 const gallery = document.getElementById('work-list');
 if (gallery) {
-  setupSectionBackgrounds();
   setupGallery(gallery);
+  setupSectionBackgrounds();
   document.querySelectorAll('[data-folder-year]').forEach(setupDirectory);
   setupExhibitionReveal();
 }

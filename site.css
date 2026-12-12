@@ -137,7 +137,7 @@ h1, h2, h3, p, figure { margin: 0; }
   background:
     linear-gradient(0deg, #f7f1eaec, #f7f1ea1a 14%, #f7f1ea00 23%),
     linear-gradient(90deg, #faf2e480, #faf2e447 39%, #faf2e414 63%, transparent 78%),
-    #e6d7c5 url("assets/competition-train.jpg") var(--index-photo-position) / cover no-repeat;
+    #e6d7c5 var(--deferred-photo, url("assets/competition-train.jpg")) var(--index-photo-position) / cover no-repeat;
 }
 .index-inner { position: relative; height: 100%; }
 .index-heading {
@@ -375,7 +375,7 @@ h1, h2, h3, p, figure { margin: 0; }
 }
 .index-next-year { margin-inline-end: auto; }
 
-[data-deferred-background] { --deferred-photo: none; }
+[data-deferred-background]:not(:target) { --deferred-photo: none; }
 #index-2027 {
   background:
     linear-gradient(180deg, #172b375c, transparent 19%, transparent 84%, #18252d91),
