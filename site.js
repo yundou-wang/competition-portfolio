@@ -30,9 +30,9 @@ function setupDirectory(section) {
   const awards = panel.querySelector('[data-award-strip]');
   const prepareAwards = awards && setupAwardStrip(awards, panel);
   function setOpen(open) {
+    panel.inert = !open;
     if (prepareAwards) prepareAwards(open);
     toggle.setAttribute('aria-expanded', String(open));
-    panel.inert = !open;
     panel.classList.toggle('is-open', open);
   }
   toggle.addEventListener('click', () => setOpen(panel.inert));
@@ -56,25 +56,39 @@ function setupDirectory(section) {
 function setupAwardStrip(strip, panel) {
   const rail = strip.querySelector('.award-rail');
   const cards = [...rail.children];
-  const stagger = 80;
-  panel.style.setProperty('--award-close-duration', `${720 + (cards.length - 1) * stagger}ms`);
-  cards.forEach((card, i) => {
-    card.style.setProperty('--award-open-delay', `${40 + i * stagger}ms`);
-    card.style.setProperty('--award-close-delay', `${(cards.length - 1 - i) * stagger}ms`);
-  });
+  const duration = 920;
+  const stagger = 50;
+  let moving = [];
+  panel.style.setProperty('--award-close-duration', `${duration}ms`);
 
-  function alignStack() {
-    const center = rail.clientWidth / 2 + rail.scrollLeft;
-    cards.forEach(card => {
-      const offset = center - card.offsetLeft - card.offsetWidth / 2;
+  function prepareMotion(open) {
+    // Measure stationary slots, not the links that may still be moving.
+    const view = rail.getBoundingClientRect();
+    const center = (view.left + view.right) / 2;
+    const visible = [];
+    for (const card of cards) {
+      const rect = card.getBoundingClientRect();
+      if (rect.left >= view.right) break;
+      if (rect.right > view.left) {
+        visible.push({card, offset: center - (rect.left + rect.right) / 2});
+      }
+    }
+    const travel = duration - stagger * (visible.length - 1);
+    panel.style.setProperty('--award-travel', `${travel}ms`);
+    for (const card of moving) {
+      if (!visible.some(item => item.card === card)) card.removeAttribute('data-award-motion');
+    }
+    moving = visible.map(({card, offset}, i) => {
       card.style.setProperty('--award-stack-x', `${offset}px`);
+      card.style.setProperty('--award-delay', `${(open ? i : visible.length - 1 - i) * stagger}ms`);
+      return card;
     });
+    // Commit the initial stack positions before enabling the opening transition.
+    if (open) void rail.offsetWidth;
+    for (const card of moving) card.setAttribute('data-award-motion', '');
   }
 
-  if (cards.length < 2) {
-    new ResizeObserver(alignStack).observe(rail);
-    return alignStack;
-  }
+  if (cards.length < 2) return prepareMotion;
 
   const controls = strip.querySelector('.award-controls');
   const [previous, next] = controls.querySelectorAll('button');
@@ -89,6 +103,7 @@ function setupAwardStrip(strip, panel) {
   let target = null;
   let wheelPosition = 0;
   let wheelFrame = 0;
+  let lockedLeft = 0;
 
   function update() {
     const left = rail.scrollLeft;
@@ -124,9 +139,10 @@ function setupAwardStrip(strip, panel) {
 
   function reset() {
     target = null;
+    lockedLeft = 0;
     stopWheel();
     delete rail.dataset.awardBrowsing;
-    rail.scrollLeft = 0;
+    rail.scrollTo({left: 0, behavior: 'instant'});
     first = undefined;
     update();
   }
@@ -138,7 +154,6 @@ function setupAwardStrip(strip, panel) {
     controls.hidden = last() === 0;
     rail.tabIndex = last() ? 0 : -1;
     reset();
-    alignStack();
   }
 
   function move(direction) {
@@ -160,6 +175,11 @@ function setupAwardStrip(strip, panel) {
     move(event.key === 'ArrowLeft' ? -1 : 1);
   });
   rail.addEventListener('scroll', () => {
+    if (panel.inert) {
+      // A final native smooth-scroll frame can arrive after the close click.
+      if (Math.abs(rail.scrollLeft - lockedLeft) > 1) rail.scrollLeft = lockedLeft;
+      return;
+    }
     if (rail.scrollLeft > 0) rail.setAttribute('data-award-browsing', '');
     update();
   }, {passive: true});
@@ -192,17 +212,20 @@ function setupAwardStrip(strip, panel) {
     else if (!wheelFrame) wheelFrame = requestAnimationFrame(followWheel);
   }, {passive: false});
   mobile.addEventListener('change', layout);
-  const awardResize = new ResizeObserver(() => {
-    alignStack();
-    update();
-  });
+  const awardResize = new ResizeObserver(update);
   awardResize.observe(rail);
   awardResize.observe(cards[0]);
   layout();
   return open => {
-    if (open) reset();
-    else stopWheel();
-    alignStack();
+    if (open) {
+      reset();
+    } else {
+      stopWheel();
+      target = null;
+      lockedLeft = rail.scrollLeft;
+      rail.scrollTo({left: lockedLeft, behavior: 'instant'});
+    }
+    prepareMotion(open);
   };
 }
 

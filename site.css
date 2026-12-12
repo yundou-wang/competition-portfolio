@@ -278,6 +278,7 @@ h1, h2, h3, p, figure { margin: 0; }
   scrollbar-width: none;
 }
 .award-rail::-webkit-scrollbar { display: none; }
+.folder-panel[inert] .award-rail { scroll-snap-type: none; overflow-x: hidden; }
 .award-slot {
   position: relative;
   flex: 0 0 var(--award-size);
@@ -291,17 +292,18 @@ h1, h2, h3, p, figure { margin: 0; }
   box-shadow: 0 8px 20px #1b232742;
   opacity: 0;
   transform: translate(var(--award-stack-x, 0px), calc(var(--award-stack-y) - var(--award-size) * .5)) scale(.24);
-  transition: transform 720ms var(--ease), opacity 300ms ease;
-  transition-delay: var(--award-close-delay, 0ms), calc(var(--award-close-delay, 0ms) + 300ms);
+}
+.award-slot[data-award-motion] .award-item {
+  transition: transform var(--award-travel) var(--ease) var(--award-delay),
+    opacity 300ms ease calc(var(--award-delay) + var(--award-travel) - 400ms);
 }
 .folder-panel.is-open .award-item {
   opacity: 1;
   transform: translateY(var(--award-rest-drop)) rotate(var(--award-rest-tilt));
-  transition-delay: var(--award-open-delay, 40ms);
 }
+.folder-panel.is-open [data-award-motion] .award-item { transition-delay: var(--award-delay); }
 .folder-panel.is-open .award-rail[data-award-browsing] .award-item {
-  transition-duration: 180ms, 300ms;
-  transition-delay: 0ms;
+  transition: transform 180ms var(--ease), opacity 300ms ease;
 }
 .award-item img { aspect-ratio: 1; object-fit: contain; }
 .award-item:has(.award-item-number) { container-type: inline-size; }
