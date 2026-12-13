@@ -18,7 +18,9 @@
       skin.src='./blink.webp?'+version;
       document.querySelector('main').style.backgroundImage='url("./pearl.webp?'+version+'")';
     }
-    sw.addEventListener('controllerchange',()=>refreshArt('updated'),{once:true});
+    sw.addEventListener('controllerchange',()=>{
+      if(!portrait.naturalWidth||!skin.naturalWidth)refreshArt('updated');
+    },{once:true});
     if(portrait.complete&&!portrait.naturalWidth)refreshArt('retry');
   }
   let reflection;
@@ -146,7 +148,10 @@
     if(!sw.controller)await new Promise(r=>sw.addEventListener('controllerchange',r,{once:true}));
     if(await rpc({op:'status'}))return enter();
     submit.disabled=false;
-  })().catch(()=>{error.textContent='请通过 HTTPS 或本机预览地址打开，并允许浏览器使用站点数据。'});
+  })().catch(()=>{
+    motion.skip();
+    error.textContent='请通过 HTTPS 或本机预览地址打开，并允许浏览器使用站点数据。';
+  });
 })();
 // Only redraw the small eye layer while its pose changes. The portrait remains
 // usable on its own if canvas, the second drawing, or motion is unavailable.
@@ -159,8 +164,15 @@ function portraitMotion(canvas, portrait, skin, reduce, panel) {
   try {
     face = canvas.getContext('2d');
   } catch {}
-  const still = { cover: () => 0, finishCover() {}, depart() {} };
-  if (!face || !window.Path2D) return still;
+  const gate = panel.closest('main');
+  const art = portrait.parentElement;
+  if (!face || !window.Path2D) {
+    gate.classList.remove('opening');
+    return { cover: () => 0, finishCover() {}, depart() {}, skip() {} };
+  }
+  let intro = !reduce.matches && !document.hidden;
+  let began, camera, watchdog;
+  if (!intro) gate.classList.remove('opening');
   let timer,
     frame,
     blink,
@@ -180,7 +192,7 @@ function portraitMotion(canvas, portrait, skin, reduce, panel) {
   }
   function schedule() {
     clearTimeout(timer);
-    if (!available() || covered || departing) return;
+    if (intro || !available() || covered || departing) return;
     timer = setTimeout(
       () => {
         if (!available() || covered || departing) return;
@@ -190,11 +202,77 @@ function portraitMotion(canvas, portrait, skin, reduce, panel) {
       6000 + Math.random() * 5000,
     );
   }
+  // One clock drives both opening blinks and the pull-back. The same portrait
+  // and eye surface stay in place as the responsive login view is revealed.
+  function compose() {
+    art.style.removeProperty('transform');
+    const box = art.getBoundingClientRect();
+    const w = innerWidth, h = innerHeight;
+    camera = {
+      x: w * .5 - (box.left + box.width * .32),
+      y: h * (w < h ? .43 : .454) - (box.top + box.height * .42),
+      scale: Math.max(h * 1.17, Math.min(h * 2.49, w * 1.4)) / box.height,
+    };
+  }
+  function finishIntro() {
+    if (!intro) return;
+    intro = false;
+    clearTimeout(watchdog);
+    gate.classList.remove('opening','revealing');
+    gate.classList.add('ready');
+    gate.style.removeProperty('--reveal');
+    art.style.removeProperty('transform');
+    art.style.removeProperty('visibility');
+    panel.inert = false;
+    gate.removeEventListener('click',finishIntro);
+    document.removeEventListener('keydown',shortcut);
+    blink = null;
+    fit();
+    aim();
+    request();
+    schedule();
+  }
+  function shortcut(event) {
+    if (event.altKey || event.metaKey || event.ctrlKey) return;
+    if (['Escape','Enter',' '].includes(event.key)) {
+      event.preventDefault();
+      finishIntro();
+    } else if (event.key==='Tab' || event.key.length===1) {
+      if(event.key==='Tab') event.preventDefault();
+      finishIntro();
+      document.getElementById('pass').focus({preventScroll:true});
+    }
+  }
+  function openingFrame(now) {
+    if (began===undefined) {
+      began=now;
+      clearTimeout(watchdog);
+      watchdog=setTimeout(finishIntro,9500);
+      compose();
+      fit();
+    }
+    const t = now - began;
+    if (t >= 7940) {finishIntro();return}
+    const pull = smooth((t-5450)/2490);
+    const zoom = 1+(camera.scale*(1+.06*smooth(t/5500))-1)*(1-pull);
+    const dx = camera.x*(1-pull), dy = camera.y*(1-pull);
+    art.style.transform = `translateX(-32%) translate(${dx}px,${dy}px) scale(${zoom})`;
+    art.style.visibility = 'visible';
+    if (t>=6350) {
+      gate.classList.add('revealing');
+      gate.style.setProperty('--reveal',smooth((t-6350)/1440));
+    }
+    gaze[0] = 4*(smooth((t-2440)/460)-smooth((t-3400)/700));
+    if (t>=1320 && t<1760) blink={at:began+1320,slow:false};
+    else if (t>=4205 && t<5230) blink={at:began+4205,slow:true};
+    else blink=null;
+  }
   function tick(now) {
     frame = 0;
     if (!available()) return;
     const p = smooth((now - start) / 350);
     gaze = target.map((n, i) => from[i] + (n - from[i]) * p);
+    if (intro) openingFrame(now);
     let down = 0,
       amount = 0;
     if (blink) {
@@ -219,11 +297,12 @@ function portraitMotion(canvas, portrait, skin, reduce, panel) {
       drawPose(face, lid, gaze[0], gaze[1] + down * 18, now / 1000);
       canvas.hidden = false;
     } catch {
+      finishIntro();
       canvas.hidden = true;
       clearTimeout(timer);
       return;
     }
-    if (blink || forced || p < 1) request();
+    if (intro || blink || forced || p < 1) request();
   }
   function aim() {
     const control = hover || document.activeElement;
@@ -256,7 +335,7 @@ function portraitMotion(canvas, portrait, skin, reduce, panel) {
   panel.addEventListener('focusout', () => queueMicrotask(aim));
   // Match the displayed pixel grid to avoid aliasing on the thin lash lines.
   function fit(){
-    const width = portrait.getBoundingClientRect().width * 330 / 1672;
+    const width = portrait.offsetWidth * 330 / 1672 * (intro && camera ? camera.scale*1.06 : 1);
     const height = Math.min(440, Math.max(1, Math.round(width * devicePixelRatio / 3)));
     if (height === canvas.height) return;
     canvas.width = 3 * height;
@@ -264,9 +343,10 @@ function portraitMotion(canvas, portrait, skin, reduce, panel) {
     face.setTransform(height / 440, 0, 0, height / 440, 0, 0);
     request();
   }
-  addEventListener('resize', () => { fit(); aim(); });
+  addEventListener('resize', () => { if(intro && camera)compose(); fit(); aim(); });
   if (window.ResizeObserver) new ResizeObserver(fit).observe(portrait);
   function reset() {
+    if (document.hidden || reduce.matches) finishIntro();
     cancelAnimationFrame(frame);
     frame = 0;
     blink = null;
@@ -282,12 +362,20 @@ function portraitMotion(canvas, portrait, skin, reduce, panel) {
   }
   for (const image of [portrait, skin]) {
     image.addEventListener('load', reset);
-    image.addEventListener('error', reset);
+    image.addEventListener('error', () => {finishIntro();reset()});
+  }
+  if (intro) {
+    panel.inert=true;
+    gate.addEventListener('click',finishIntro);
+    document.addEventListener('keydown',shortcut);
+    watchdog=setTimeout(finishIntro,4000);
+    if ([portrait,skin].some(img=>img.complete&&!img.naturalWidth)) finishIntro();
   }
   reduce.addEventListener('change', reset);
   document.addEventListener('visibilitychange', reset);
   reset();
   return {
+    skip:finishIntro,
     cover(value) {
       if (departing || value === covered) return 0;
       covered = value;
@@ -305,6 +393,7 @@ function portraitMotion(canvas, portrait, skin, reduce, panel) {
       tick(performance.now());
     },
     depart() {
+      finishIntro();
       departing = true;
       clearTimeout(timer);
       blink = null;

@@ -35,6 +35,7 @@ main {
   left:32%;
   bottom:0;
   transform:translateX(-32%);
+  transform-origin:32% 42%;
   animation:appear .68s ease-out both,breathe 5.64s ease-in-out infinite;
 }
 .illustration img,.ribbon {
@@ -345,6 +346,47 @@ button svg {
   .lead { font-size:15px }
   .options { margin-block:2px;font-size:13px }
   .remember { gap:5px }
+}
+#skipIntro { display:none }
+@media (prefers-reduced-motion:no-preference) {
+  .opening #skipIntro {
+    display:flex;
+    position:fixed;
+    right:max(18px,env(safe-area-inset-right));
+    bottom:max(18px,env(safe-area-inset-bottom));
+    z-index:2;
+    align-items:center;
+    gap:.65em;
+    min-height:44px;
+    padding:0 18px;
+    border:1px solid #fffd;
+    border-radius:24px;
+    background:#f7f6fbd6;
+    color:#454059;
+    font-size:14px;
+    letter-spacing:.06em;
+  }
+  .opening #skipIntro span {font-size:19px}
+  .opening #skipIntro:hover {background:#fff}
+  .opening .art {overflow:visible;mask-image:none}
+  .opening .art::after {opacity:var(--reveal,0)}
+  .opening .illustration {visibility:hidden;will-change:transform}
+  .opening section,.opening .wordmark {
+    visibility:hidden;
+    pointer-events:none;
+    opacity:var(--reveal,0);
+  }
+  .opening.revealing section,.opening.revealing .wordmark {visibility:visible}
+  .opening.revealing section {translate:0 calc(12px - 12px * var(--reveal))}
+  .opening.revealing #skipIntro {opacity:calc(1 - var(--reveal))}
+  main.ready section,main.ready .illustration,main.ready form {animation-delay:-1s,0s}
+}
+@media (max-aspect-ratio:1/1), (max-width:760px) and (max-aspect-ratio:3/2) {
+  .opening .illustration {
+    mask-image:linear-gradient(to right,transparent 1%,black 10% 55%,transparent 68%),
+               linear-gradient(transparent,#000 .65% 82%,transparent);
+    mask-composite:intersect;
+  }
 }
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after { animation:none!important;transition:none!important }
