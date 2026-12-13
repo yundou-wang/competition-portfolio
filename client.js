@@ -2,6 +2,46 @@
 (()=>{
   const sw=navigator.serviceWorker;
   let live, timer, leaving=false;
+  // Match the final colour of the unlock wave until the destination can paint.
+  function reveal(){
+    const cue='archive:arrival:'+location.pathname;
+    let age;
+    try{
+      age=Date.now()-Number(sessionStorage.getItem(cue));
+      sessionStorage.removeItem(cue);
+    }catch{return}
+    if(age<0||age>10000||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    const veil=document.createElement('style');
+    veil.textContent=`
+      html::after { content:"";position:fixed;inset:0;z-index:10010;pointer-events:none;
+        background:#e7eaf2;transition:opacity .39s ease-out }
+      html.revealed::after { opacity:0 }
+    `;
+    document.head.append(veil);
+    const clear=()=>{
+      veil.remove();
+      document.documentElement.classList.remove('revealed');
+    };
+    addEventListener('pagehide',clear,{once:true});
+    document.addEventListener('DOMContentLoaded',async()=>{
+      const photo=!location.hash&&document.querySelector('.hero-backdrop img');
+      if(photo){
+        await Promise.race([photo.decode().catch(()=>{}),new Promise(done=>setTimeout(done,750))]);
+      }
+      if(!veil.isConnected)return;
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        if(!veil.isConnected)return;
+        document.documentElement.classList.add('revealed');
+        setTimeout(clear,450);
+        if(photo){
+          document.querySelector('.hero-copy')?.animate([
+            {opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'translateY(0)'}
+          ],{duration:330,delay:70,fill:'backwards',easing:'ease-out'});
+        }
+      }));
+    },{once:true});
+  }
+  reveal();
   function leave(){
     if(leaving)return;
     leaving=true;live=null;clearTimeout(timer);
