@@ -20,6 +20,13 @@ main {
   align-items:center;
   overflow:hidden;
   background:#eef0f6 url('pearl.webp') center/cover;
+  /* Pointer events pass through the artwork to this backdrop. */
+  -webkit-user-select:none;
+  user-select:none;
+}
+main section, main input {
+  -webkit-user-select:text;
+  user-select:text;
 }
 .art {
   position:absolute;
@@ -45,6 +52,7 @@ main {
   height:100%;
 }
 .illustration img {
+  -webkit-user-drag:none;
   mask-image:linear-gradient(to bottom,transparent,black .65%);
 }
 /* Keep the portrait and eye canvas registered to one common source rectangle. */
