@@ -14,7 +14,7 @@
     const veil=document.createElement('style');
     veil.textContent=`
       html::after { content:"";position:fixed;inset:0;z-index:10010;pointer-events:none;
-        background:#e7eaf2;transition:opacity .39s ease-out }
+        background:#e7eaf2;transition:opacity .46s ease-out }
       html.revealed::after { opacity:0 }
     `;
     document.head.append(veil);
@@ -32,11 +32,13 @@
       requestAnimationFrame(()=>requestAnimationFrame(()=>{
         if(!veil.isConnected)return;
         document.documentElement.classList.add('revealed');
-        setTimeout(clear,450);
+        setTimeout(clear,530);
         if(photo){
+          photo.animate([{transform:'scale(1.032)'},{transform:'scale(1)'}],
+            {duration:560,easing:'ease-out'});
           document.querySelector('.hero-copy')?.animate([
             {opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'translateY(0)'}
-          ],{duration:330,delay:70,fill:'backwards',easing:'ease-out'});
+          ],{duration:400,delay:90,fill:'backwards',easing:'ease-out'});
         }
       }));
     },{once:true});

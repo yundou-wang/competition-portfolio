@@ -35,9 +35,9 @@ main {
   left:32%;
   bottom:0;
   transform:translateX(-32%);
-  animation:appear .68s ease-out both;
+  animation:appear .68s ease-out both,breathe 5.64s ease-in-out infinite;
 }
-.illustration img,.blink,.ribbon {
+.illustration img,.ribbon {
   position:absolute;
   inset:0;
   width:100%;
@@ -46,12 +46,13 @@ main {
 .illustration img {
   mask-image:linear-gradient(to bottom,transparent,black .65%);
 }
+/* Map the eye drawing to its 330 × 110 crop on the 1672 × 941 portrait. */
 .blink {
-  opacity:0;
-  background:url('blink.webp') center/100% 100%;
-  mask-image:radial-gradient(ellipse 4.9% 5.4% at 27.3% 42.3%,black 82%,transparent),
-             radial-gradient(ellipse 4.9% 5.4% at 36.7% 42.3%,black 82%,transparent);
+  position:absolute;
+  left:calc(37000% / 1672);top:calc(34000% / 941);
+  width:calc(33000% / 1672);height:calc(11000% / 941);
 }
+@keyframes breathe { 50% { translate:0 -.15% } }
 .ribbon .band { animation:float 11s ease-in-out infinite alternate }
 .hair {
   transform-origin:32% 48%;animation:drift 4.2s ease-in-out infinite alternate;
@@ -263,16 +264,16 @@ button svg {
 #package { font:inherit }
 .wave {
   position:fixed;pointer-events:none;
-  width:260vmax;height:180vmax;
+  width:270vmax;height:250vmax;
   left:var(--originX,76%);top:var(--originY,65%);
   transform:translate(-50%,-50%) scale(0);
-  background:radial-gradient(ellipse closest-side,#e7eaf2 0 80%,#eff1fa 86%,#fff 91%,#f8faff99 92%,transparent 100%);
+  background:radial-gradient(ellipse closest-side,#e7eaf2 0 78%,#eff1fa 85%,#fff 90%,#f8faff99 91%,transparent 100%);
   visibility:hidden;
 }
-.leaving .wave { visibility:visible;animation:open .51s cubic-bezier(.36,0,.43,1) forwards }
-.leaving main { pointer-events:none;animation:depart .51s ease-in forwards }
+.leaving .wave { visibility:visible;animation:open .62s .18s cubic-bezier(.42,0,.56,1) forwards }
+.leaving main { pointer-events:none;animation:depart .8s ease-in forwards }
 @keyframes open { to { transform:translate(-50%,-50%) scale(1) } }
-@keyframes depart { 65% { opacity:1 } to { opacity:0 } }
+@keyframes depart { 70% { opacity:1 } to { opacity:0 } }
 @keyframes rise { from { opacity:0;transform:translateY(7px) } }
 @keyframes appear { from { opacity:0 } }
 @keyframes shake { 20%,60% { transform:translateX(-4px) } 40%,80% { transform:translateX(4px) } }

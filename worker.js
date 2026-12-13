@@ -103,7 +103,7 @@ async function deliver(event,name){
   let data=await load(state.session.key,name,state.files[name]);
   if(state!==current||!valid(state.session))return denied();
   if(ext==='html'){
-    data=new TextDecoder().decode(data).replace('</head>','<meta name="referrer" content="no-referrer"><script src="./client.js?v=crystal1"></script></head>');
+    data=new TextDecoder().decode(data).replace('</head>','<meta name="referrer" content="no-referrer"><script src="./client.js?v=eyes2"></script></head>');
   }
   const headers={'Content-Type':types[ext]||'application/octet-stream','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
   if(ext==='html')headers['Content-Type']+='; charset=utf-8';
