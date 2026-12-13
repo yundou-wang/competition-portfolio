@@ -108,7 +108,7 @@ const resetArchiveForm=(()=>{
     meta.backup=encode(await seal(owner,'recovery',raw));raw.fill(0);
     const zip=archive();
     zip.add('.nojekyll',new Uint8Array());
-    for(const name of ['index.html','404.html','gate.js','recovery.js','client.js','gate.css','worker.js','portrait.webp','blink.webp','pearl.webp']){
+    for(const name of ['index.html','404.html','gate.js','recovery.js','client.js','gate.css','worker.js','portrait.webp','close.webp','blink.webp','pearl.webp']){
       let data=await get(name==='index.html'?name+'?gate-source=1':name);
       if(name==='index.html' && !text(data).includes('id="ownerKey"'))throw Error('version');
       if(name==='worker.js'){

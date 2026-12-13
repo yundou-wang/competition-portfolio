@@ -47,6 +47,24 @@ main {
 .illustration img {
   mask-image:linear-gradient(to bottom,transparent,black .65%);
 }
+/* Keep the portrait and eye canvas registered to one common source rectangle. */
+.illustration img.detail {
+  display:none;
+  inset:auto;
+  left:calc(19910% / 1672);
+  top:calc(22160% / 941);
+  width:100%;
+  /* Keep the original raster size, then place it over the 672px crop. */
+  transform-origin:0 0;
+  transform:scale(.4019138756);
+  will-change:transform,opacity;
+  height:auto;
+  opacity:var(--mix,0);
+  mask-image:linear-gradient(90deg,transparent,#000 9% 91%,transparent),
+             linear-gradient(transparent,#000 9% 92%,transparent);
+  mask-composite:intersect;
+}
+.opening .illustration img.detail {display:block}
 /* Map the eye drawing to its 330 × 110 crop on the 1672 × 941 portrait. */
 .blink {
   position:absolute;

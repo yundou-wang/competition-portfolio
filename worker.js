@@ -88,7 +88,7 @@ self.onmessage=e=>{
     else if(op==='active')reply((await getSession())?.session||null);
   })().catch(()=>reply(false)));
 };
-const publicFiles=new Set(['portrait.webp','blink.webp','pearl.webp','gate.js','recovery.js','client.js','worker.js','gate.css','vault.json','404.html']);
+const publicFiles=new Set(['portrait.webp','close.webp','blink.webp','pearl.webp','gate.js','recovery.js','client.js','worker.js','gate.css','vault.json','404.html']);
 function denied(){return new Response('Locked',{status:403,headers:{'Cache-Control':'no-store'}})}
 async function deliver(event,name){
   const nav=event.request.mode==='navigate';

@@ -6,7 +6,7 @@
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
   const panel=document.querySelector('section');
   const glare=document.querySelector('.gleam');
-  const portrait=document.querySelector('.illustration img');
+  const portrait=document.querySelector('.illustration img:not(.detail)');
   const skin=new Image();
   skin.src='./blink.webp';
   const motion=portraitMotion(document.querySelector('.blink'),portrait,skin,reduce,panel);
@@ -166,6 +166,8 @@ function portraitMotion(canvas, portrait, skin, reduce, panel) {
   } catch {}
   const gate = panel.closest('main');
   const art = portrait.parentElement;
+  const detail = art.querySelector('.detail');
+  let hd = false, waiting = false, fallbackTimer, mix = 0;
   if (!face || !window.Path2D) {
     gate.classList.remove('opening');
     return { cover: () => 0, finishCover() {}, depart() {}, skip() {} };
@@ -186,7 +188,7 @@ function portraitMotion(canvas, portrait, skin, reduce, panel) {
   let lid = 0,
     forced = null;
   const available = () =>
-    !reduce.matches && !document.hidden && skin.naturalWidth && portrait.naturalWidth;
+    !waiting && !reduce.matches && !document.hidden && skin.naturalWidth && portrait.naturalWidth;
   function request() {
     if (!frame && available()) frame = requestAnimationFrame(tick);
   }
@@ -217,6 +219,11 @@ function portraitMotion(canvas, portrait, skin, reduce, panel) {
   function finishIntro() {
     if (!intro) return;
     intro = false;
+    waiting = false;
+    clearTimeout(fallbackTimer);
+    mix = 0;
+    detail.hidden = true;
+    art.style.removeProperty('--mix');
     clearTimeout(watchdog);
     gate.classList.remove('opening','revealing');
     gate.classList.add('ready');
@@ -253,6 +260,11 @@ function portraitMotion(canvas, portrait, skin, reduce, panel) {
     }
     const t = now - began;
     if (t >= 7940) {finishIntro();return}
+    if (hd) {
+      // Keep full detail through the second blink and dissolve during camera motion.
+      mix = 1 - smooth((t-5990)/1200);
+      art.style.setProperty('--mix', mix);
+    }
     const pull = smooth((t-5450)/2490);
     const zoom = 1+(camera.scale*(1+.06*smooth(t/5500))-1)*(1-pull);
     const dx = camera.x*(1-pull), dy = camera.y*(1-pull);
@@ -336,7 +348,7 @@ function portraitMotion(canvas, portrait, skin, reduce, panel) {
   // Match the displayed pixel grid to avoid aliasing on the thin lash lines.
   function fit(){
     const width = portrait.offsetWidth * 330 / 1672 * (intro && camera ? camera.scale*1.06 : 1);
-    const height = Math.min(440, Math.max(1, Math.round(width * devicePixelRatio / 3)));
+    const height = Math.min(intro && hd ? 880 : 440, Math.max(1, Math.round(width * devicePixelRatio / 3)));
     if (height === canvas.height) return;
     canvas.width = 3 * height;
     canvas.height = height;
@@ -365,6 +377,28 @@ function portraitMotion(canvas, portrait, skin, reduce, panel) {
     image.addEventListener('error', () => {finishIntro();reset()});
   }
   if (intro) {
+    // The preceding service worker denies close.webp. Retry after takeover,
+    // but never interrupt a fallback shot that is already playing.
+    const sw = navigator.serviceWorker;
+    const previous = sw?.controller;
+    waiting = true;
+    function settleDetail(loaded) {
+      if (!waiting) return;
+      clearTimeout(fallbackTimer);
+      waiting = false;
+      hd = loaded;
+      detail.hidden = !loaded;
+      reset();
+    }
+    detail.onload = () => settleDetail(true);
+    detail.onerror = () => {
+      if (!previous || sw.controller !== previous) settleDetail(false);
+    };
+    if (previous) sw.addEventListener('controllerchange', () => {
+      if (waiting) detail.src = './close.webp?updated';
+    }, {once:true});
+    fallbackTimer = setTimeout(() => settleDetail(false), 3200);
+    detail.src = './close.webp';
     panel.inert=true;
     gate.addEventListener('click',finishIntro);
     document.addEventListener('keydown',shortcut);
@@ -455,6 +489,34 @@ function portraitMotion(canvas, portrait, skin, reduce, panel) {
         grad(222, 344, '#ffedf600', '#ffedf6', '#ffedf6', '#ffedf6', '#ffedf6', '#ffedf600'),
       );
       shape('M197 269 L202 253 Q365 246 528 258 L544 332 L227 338 L209 300 L197 272Z', '#ffedf6');
+      // Soften only the skin backing at the outer corners and the hairline.
+      if (mix > 0) {
+        c.save();
+        c.beginPath();
+        c.rect(0, 0, 600, 400);
+        c.clip();
+        c.globalCompositeOperation = 'destination-in';
+        const edge = 'rgba(0,0,0,' + (1-mix) + ')';
+        const fade = c.createLinearGradient(70, 0, 565, 0);
+        for (const [x, color] of [[70, edge], [110, '#000'], [519, '#000'], [553, edge]])
+          fade.addColorStop((x-70)/495, color);
+        c.fillStyle = fade;
+        c.fillRect(0, 0, 600, 400);
+        const top = c.createLinearGradient(0, 77, 0, 145);
+        top.addColorStop(0, edge);
+        top.addColorStop(.72, '#000');
+        c.fillStyle = top;
+        c.fillRect(0, 0, 600, 400);
+        c.beginPath();
+        c.rect(0, 0, 181, 400);
+        c.clip();
+        const base = c.createLinearGradient(0, 205, 0, 252);
+        base.addColorStop(0, '#000');
+        base.addColorStop(1, edge);
+        c.fillStyle = base;
+        c.fillRect(0, 0, 184, 335);
+        c.restore();
+      }
       // Corner and lower lid rise slightly as the eyelids meet.
       let y = m(204, 290),
         z = m(244, 294),
