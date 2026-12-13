@@ -92,7 +92,52 @@
     const b=document.createElement('button');
     b.id='archive-lock';b.type='button';b.textContent='退出';
     b.setAttribute('aria-label','退出并锁定档案');
-    b.style.cssText='position:fixed;z-index:10000;bottom:calc(12px + env(safe-area-inset-bottom));left:12px;border:1px solid #ffffff80;border-radius:24px;background:#282747c9;color:white;padding:9px 15px;font:14px sans-serif;cursor:pointer;box-shadow:0 3px 15px #18164222';
+    const style=document.createElement('style');
+    style.textContent=`
+      #archive-lock {
+        position:fixed; z-index:10000; left:12px; bottom:calc(12px + env(safe-area-inset-bottom));
+        padding:9px 15px; border:1px solid #ffffff30; border-radius:24px;
+        appearance:none; cursor:pointer; font:14px sans-serif; color:white;
+        text-shadow:0 1px 2px #142230a6, 0 0 5px #14223080;
+        background:linear-gradient(150deg,#ffffff14,transparent 38% 72%,#ffffff12) #39475499;
+        box-shadow:inset 0 1px 4px #ffffff1a,0 2px 7px #1724351c;
+      }
+      @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+        #archive-lock {
+          background-color:#1526380a;
+          -webkit-backdrop-filter:blur(9px) saturate(115%) contrast(.68) brightness(.94);
+          backdrop-filter:blur(9px) saturate(115%) contrast(.68) brightness(.94);
+        }
+      }
+      /* Opposing highlights leave the centre clear. */
+      @supports (mask-composite:exclude) {
+        #archive-lock::before {
+          content:""; position:absolute; inset:-1px; border-radius:inherit; pointer-events:none;
+          background:linear-gradient(145deg,white 9%,transparent 37% 65%,white 95%);
+          padding:1px; mask:linear-gradient(black 0 0) content-box,linear-gradient(black 0 0);
+          mask-composite:exclude;
+        }
+      }
+      #archive-lock:focus-visible { outline:2px solid white; outline-offset:2px; box-shadow:0 0 0 5px #263440bb }
+      /* Clear the 60px button and its 12px margins when the directory snaps into place. */
+      .index-bottom .index-next-year { margin-inline-start:max(0px, 84px - var(--gutter)) }
+      @media (hover:hover) {
+        #archive-lock:hover { border-color:#ffffff87 }
+      }
+      @media (prefers-reduced-motion:no-preference) {
+        #archive-lock { transition:transform .25s cubic-bezier(.2,.85,.3,1.35),border-color .2s }
+        #archive-lock::before { background-size:130% 100%; background-position:50% 0; transition:background-position .4s ease }
+        @media (hover:hover) {
+          #archive-lock:hover { transform:scale(1.035) }
+          #archive-lock:hover::before { background-position:0 0 }
+        }
+        #archive-lock:active { transform:scale(.96); transition-duration:.09s }
+      }
+      @media (prefers-reduced-transparency:reduce), (prefers-contrast:more) {
+        #archive-lock { background:#40515d }
+      }
+    `;
+    document.head.append(style);
     b.onclick=()=>{
       live=null;
       sw.controller.postMessage({op:'lock'});
