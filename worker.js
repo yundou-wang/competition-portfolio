@@ -123,4 +123,4 @@ self.onfetch=e=>{
   if(publicFiles.has(name)||name.startsWith('sealed/'))return;
   e.respondWith(deliver(e,name).catch(()=>new Response('请刷新页面后重试',{status:503,headers:{'Content-Type':'text/plain;charset=utf-8'}})));
 };
-// Content revision 6870d5d205cd
+// Content revision ba2699b6b0bc
