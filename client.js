@@ -47,7 +47,12 @@
   function leave(){
     if(leaving)return;
     leaving=true;live=null;clearTimeout(timer);
+    // Never snapshot a private page for a cross-document transition into the gate.
+    const halt=document.createElement('style');
+    halt.textContent='@view-transition { navigation: none; }';
+    document.head.append(halt);
     document.documentElement.style.visibility='hidden';
+    void document.documentElement.offsetHeight;
     location.replace(new URL('index.html',location.href));
   }
   sw.addEventListener('message',e=>{
