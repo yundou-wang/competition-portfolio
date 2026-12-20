@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#eef0f7">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; form-action 'none'; base-uri 'none'; object-src 'none'">
+<title>Private Archive · YUN / WORKS</title>
+<link rel="icon" href="data:,">
+<link rel="preload" as="image" href="./portrait.webp" fetchpriority="high">
+<link rel="preload" as="image" href="./blink.webp">
+<link rel="stylesheet" href="./gate.css?v=selection1">
+<script src="./recovery.js?v=archive2" defer></script>
+<script src="./gate.js?v=archive2" defer></script>
+</head>
+<body>
+<main class="opening">
+  <button type="button" id="skipIntro">跳过开场 <span aria-hidden="true">→</span></button>
+  <div class="art" aria-hidden="true">
+    <div class="illustration">
+      <img src="./portrait.webp" alt="" draggable="false" width="1672" height="941" fetchpriority="high">
+      <img class="detail" alt="" draggable="false" width="1672" height="941" fetchpriority="high" hidden>
+      <canvas class="blink" width="1320" height="440" hidden></canvas>
+      <svg class="ribbon" viewBox="0 0 1672 941" fill="none">
+        <defs>
+          <linearGradient id="silk" x1="0" y1="0" x2=".28" y2="1">
+            <stop stop-color="white" stop-opacity=".1"/>
+            <stop offset=".45" stop-color="#bec4e0" stop-opacity=".1"/>
+            <stop offset=".62" stop-color="white" stop-opacity=".88"/>
+            <stop offset=".72" stop-color="#e8ebff" stop-opacity=".5"/>
+            <stop offset="1" stop-color="white" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        <g class="band">
+          <path d="M855 830 Q1010 976 1230 851 T1650 660 C1298 682 1250 981 855 830" fill="url(#silk)"/>
+          <path d="M870 853 C1160 1074 1320 623 1700 688" stroke="white" stroke-width="2" opacity=".74"/>
+        </g>
+        <g class="hair" fill="white" opacity=".8">
+          <path d="M266 282 C225 392 108 380 139 320 C115 378 221 384 266 282"/>
+          <path d="M207 426 C188 594 35 498 63 446 C38 496 183 585 207 426"/>
+          <path d="M766 423 C828 536 912 504 881 461 C907 502 830 527 766 423"/>
+          <path d="M744 485 C795 599 918 591 963 549 C913 594 792 607 744 485"/>
+        </g>
+      </svg>
+    </div>
+  </div>
+  <span class="wordmark" lang="en">
+    <svg aria-hidden="true" viewBox="-16 -16 32 32">
+      <path id="petal" d="M0 -1Q-6 -7 0 -16Q6 -7 0 -1Z"/>
+      <use href="#petal" transform="rotate(90)"/><use href="#petal" transform="rotate(180)"/><use href="#petal" transform="rotate(270)"/>
+    </svg>
+    YUN / WORKS
+  </span>
+  <section aria-labelledby="title">
+    <span class="gleam" aria-hidden="true"></span>
+    <form id="login" method="post" action="about:blank" autocomplete="off">
+      <h1 id="title" lang="en">Private Archive</h1>
+      <label class="lead" for="pass">请输入访问密码</label>
+      <div class="field">
+        <input id="pass" type="password" autocomplete="current-password" required maxlength="256" aria-describedby="error" placeholder="••••••••">
+        <button id="eye" type="button" aria-label="显示密码" aria-pressed="false">
+          <svg viewBox="0 0 32 24" aria-hidden="true"><path d="M1 12Q16 -8 31 12Q16 32 1 12Z"/><circle cx="16" cy="12" r="5.8"/><path class="slash" d="M4 1L28 23"/></svg>
+        </button>
+      </div>
+      <p id="error" role="alert"></p>
+      <div class="options">
+        <label class="remember"><input type="checkbox" id="stay" aria-label="在此设备上保持解锁 24 小时">保持解锁 24 小时</label>
+        <button id="forgot" type="button">忘记密码？</button>
+      </div>
+      <button id="unlock" class="primary" type="submit" disabled><span lang="en">Unlock</span>
+        <svg aria-hidden="true" viewBox="0 0 30 22"><path d="M2 11H28M18 2L28 11L18 20"/></svg>
+      </button>
+      <p role="status" class="sr-only" id="progress"></p>
+    </form>
+    <form id="help" hidden method="post" action="about:blank" autocomplete="off">
+      <h1 id="recoveryTitle" lang="en">Password Recovery</h1>
+      <p class="lead">重置密码</p>
+      <div id="resetFields">
+        <div class="field">
+          <input id="ownerKey" type="password" aria-label="专属恢复密钥" autocomplete="off" spellcheck="false" autocapitalize="none" required maxlength="256" placeholder="请输入专属恢复密钥" aria-describedby="resetStatus">
+        </div>
+        <div class="field">
+          <input id="newPass" type="password" aria-label="新密码" autocomplete="new-password" spellcheck="false" autocapitalize="none" required maxlength="256" placeholder="请输入新密码" aria-describedby="resetStatus">
+          <button id="newPassEye" type="button" aria-label="显示新密码" aria-pressed="false">
+            <svg viewBox="0 0 32 24" aria-hidden="true"><path d="M1 12Q16 -8 31 12Q16 32 1 12Z"/><circle cx="16" cy="12" r="5.8"/><path class="slash" d="M4 1L28 23"/></svg>
+          </button>
+        </div>
+        <div class="field">
+          <input id="confirmPass" type="password" aria-label="确认新密码" autocomplete="new-password" spellcheck="false" autocapitalize="none" required maxlength="256" placeholder="再次确认新密码" aria-describedby="resetStatus">
+          <button id="confirmPassEye" type="button" aria-label="显示确认新密码" aria-pressed="false">
+            <svg viewBox="0 0 32 24" aria-hidden="true"><path d="M1 12Q16 -8 31 12Q16 32 1 12Z"/><circle cx="16" cy="12" r="5.8"/><path class="slash" d="M4 1L28 23"/></svg>
+          </button>
+        </div>
+      </div>
+      <p class="note" id="note">仅限站主。建议使用长密码。<span>发布到 GitHub 后生效。</span></p>
+      <p id="resetStatus" role="status" aria-live="polite"></p>
+      <button class="primary" id="reset" type="submit" lang="en" disabled>Reset Password  →</button>
+      <a class="primary" id="package" hidden download>下载加密发布包 ↓</a>
+      <button type="button" id="back">←  返回登录</button>
+    </form>
+    <noscript>请使用支持 JavaScript 的浏览器。</noscript>
+  </section>
+</main>
+<div class="wave" aria-hidden="true"></div>
+</body>
+</html>
