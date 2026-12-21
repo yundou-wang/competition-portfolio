@@ -9,6 +9,7 @@
   const portrait=document.querySelector('.illustration img:not(.detail)');
   const skin=new Image();
   skin.src='./blink.webp';
+  panel.hidden=false;
   const motion=portraitMotion(document.querySelector('.blink'),portrait,skin,reduce,panel);
   // The previous worker only allowed PNG art. Retry the three public layers
   // after takeover without interrupting typing or reloading the form.
@@ -79,7 +80,17 @@
   document.addEventListener('visibilitychange',()=>{if(document.hidden)conceal()});
   addEventListener('pagehide',()=>{pass.value='';conceal()});
   el('help').addEventListener('submit',conceal);
+  const recoveryNotice=el('recoveryNotice');
+  el('recoveryScript').addEventListener('load',()=>{
+    if(el('help').onsubmit)recoveryNotice.hidden=true;
+  });
   function toggle(help){
+    if(!el('help').onsubmit || typeof resetArchiveForm!=='function'){
+      conceal();
+      recoveryNotice.hidden=false;
+      return;
+    }
+    recoveryNotice.hidden=true;
     resetArchiveForm();
     pass.value='';error.textContent='';pass.removeAttribute('aria-invalid');
     conceal();
@@ -173,20 +184,33 @@
       bytes.fill(0);
     }
   };
+  // Keep transport errors separate from form validation and editing.
+  const connection=el('connection');
+  function reportConnection(message){
+    motion.skip();
+    connection.querySelector('span').textContent=message;
+    connection.hidden=false;
+  }
+  const delayed=setTimeout(()=>reportConnection('连接较慢，可以继续等待或重新连接。'),12000);
+  el('boot').hidden=true;
+  panel.closest('main').classList.remove('booting');
   (async()=>{
     submit.querySelector('span').textContent='正在连接…';
     if(!sw||!crypto.subtle)throw Error('secure context');
     await sw.register('./worker.js',{updateViaCache:'none'});
     await sw.ready;
     if(!sw.controller)await new Promise(r=>sw.addEventListener('controllerchange',r,{once:true}));
-    if(await rpc({op:'status'}))return enter();
+    const active=await rpc({op:'status'});
+    connection.hidden=true;
+    if(active)return enter();
     submit.querySelector('span').textContent='Unlock';
     submit.disabled=false;
   })().catch(()=>{
-    motion.skip();
     submit.querySelector('span').textContent='连接失败';
-    error.textContent='连接失败，请检查网络后刷新，并使用 HTTPS 地址、允许浏览器使用站点数据。';
-  });
+    reportConnection(!sw||!crypto.subtle
+      ?'浏览器未提供登录所需的功能。请使用 HTTPS 地址，并允许本站使用网站数据。'
+      :'连接失败，请检查网络和浏览器的网站数据设置。');
+  }).finally(()=>clearTimeout(delayed));
 })();
 // Only redraw the small eye layer while its pose changes. The portrait remains
 // usable on its own if canvas, the second drawing, or motion is unavailable.

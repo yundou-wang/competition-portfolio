@@ -419,3 +419,20 @@ button svg {
   .blink { display:none }
 }
 .paused *,.paused *::before,.paused *::after { animation-play-state:paused!important }
+
+/* The retry link remains usable without either JavaScript bundle. */
+.booting #skipIntro { display:none }
+#boot {
+  position:absolute;
+  top:50%;left:50%;transform:translate(-50%,-50%);
+  width:min(88vw,390px);padding:24px;text-align:center;
+  background:#fafaffeb;border:1px solid white;border-radius:26px;
+  box-shadow:0 10px 32px #30295718;
+  font-size:16px;line-height:1.6;
+}
+.notice { margin-top:.7em;font-size:.92em;color:#802439;line-height:1.5 }
+.retry {
+  display:inline-flex;align-items:center;min-height:44px;
+  color:#473568;font-weight:600;text-decoration:underline;text-underline-offset:.25em;
+}
+#boot .retry {margin-top:8px}

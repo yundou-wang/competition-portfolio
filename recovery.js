@@ -1,4 +1,8 @@
 'use strict';
+// Both scripts are deferred. If the first failed, leave the HTML retry link active.
+if(document.querySelector('main.booting')){
+  document.getElementById('bootMessage').textContent='登录组件加载失败，请检查网络后重试。';
+}
 // The recovery key is used only in this tab. Only public files and encrypted
 // objects are fetched. No site credentials or GitHub tokens are submitted.
 const resetArchiveForm=(()=>{

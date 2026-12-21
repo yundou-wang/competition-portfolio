@@ -11,12 +11,17 @@
 <link rel="icon" href="data:,">
 <link rel="preload" as="image" href="./portrait.webp" fetchpriority="high">
 <link rel="preload" as="image" href="./blink.webp">
-<link rel="stylesheet" href="./gate.css?v=access3">
-<script src="./recovery.js?v=archive2" fetchpriority="high" defer></script>
-<script src="./gate.js?v=access4" fetchpriority="high" defer></script>
+<link rel="stylesheet" href="./gate.css?v=access5">
+<script src="./gate.js?v=access5" fetchpriority="high" defer></script>
+<script id="recoveryScript" src="./recovery.js?v=access5" defer></script>
 </head>
 <body>
-<main class="opening">
+<main class="opening booting">
+  <div id="boot" role="status">
+    <p id="bootMessage">登录组件尚未就绪。如长时间没有响应，请检查网络后重试。</p>
+    <noscript>请开启 JavaScript 后重新连接。</noscript>
+    <a class="retry" href="./index.html">重新连接</a>
+  </div>
   <button type="button" id="skipIntro">跳过开场 <span aria-hidden="true">→</span></button>
   <div class="art" aria-hidden="true">
     <div class="illustration">
@@ -53,18 +58,25 @@
     </svg>
     YUN / WORKS
   </span>
-  <section aria-labelledby="title">
+  <section aria-labelledby="title" hidden>
     <span class="gleam" aria-hidden="true"></span>
     <form id="login" method="post" action="about:blank" autocomplete="off">
       <h1 id="title" lang="en">Private Archive</h1>
       <label class="lead" for="pass">请输入访问密码</label>
       <div class="field">
-        <input id="pass" type="password" autocomplete="current-password" required maxlength="256" aria-describedby="error" placeholder="访问密码">
+        <input id="pass" type="password" autocomplete="current-password" required maxlength="256" aria-describedby="error connection" placeholder="访问密码">
         <button id="eye" type="button" aria-label="显示密码" aria-pressed="false">
           <svg viewBox="0 0 32 24" aria-hidden="true"><path d="M1 12Q16 -8 31 12Q16 32 1 12Z"/><circle cx="16" cy="12" r="5.8"/><path class="slash" d="M4 1L28 23"/></svg>
         </button>
       </div>
       <p id="error" role="alert"></p>
+      <div class="notice" id="connection" role="alert" hidden>
+        <span></span> <a class="retry" href="./index.html">重新连接</a>
+      </div>
+      <div class="notice" id="recoveryNotice" role="alert" hidden>
+        密码恢复组件未就绪。可继续登录，或重新加载后再试。
+        <a class="retry" href="./index.html">重新加载</a>
+      </div>
       <div class="options">
         <label class="remember"><input type="checkbox" id="stay" aria-label="在此设备上保持解锁 24 小时">保持解锁 24 小时</label>
         <button id="forgot" type="button">忘记密码？</button>
