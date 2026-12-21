@@ -41,7 +41,7 @@
   const decode=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
   const rpc=data=>new Promise((resolve,reject)=>{
     const ch=new MessageChannel();
-    const t=setTimeout(()=>reject(Error('timeout')),20000);
+    const t=setTimeout(()=>reject(Error('timeout')),data.op==='unlock'?120000:20000);
     ch.port1.onmessage=e=>{clearTimeout(t);resolve(e.data)};
     sw.controller.postMessage(data,[ch.port2]);
   });
@@ -117,8 +117,11 @@
     pass.readOnly=true;el('eye').disabled=true;
     submit.setAttribute('aria-busy','true');
     const controller=new AbortController();
-    const deadline=setTimeout(()=>controller.abort(),30000);
+    const deadline=setTimeout(()=>controller.abort(),90000);
     let stage='config';
+    const slow=setTimeout(()=>{
+      submit.querySelector('span').textContent=stage==='session'?'正在加载档案…':'网络较慢，正在连接…';
+    },8000);
     const waiting=setTimeout(()=>{
       el('progress').textContent='正在验证密码';
       submit.querySelector('span').textContent='正在验证…';
@@ -166,6 +169,7 @@
       submit.disabled=false;el('forgot').disabled=false;pass.focus();
     }finally{
       clearTimeout(deadline);
+      clearTimeout(slow);
       bytes.fill(0);
     }
   };
@@ -181,7 +185,7 @@
   })().catch(()=>{
     motion.skip();
     submit.querySelector('span').textContent='连接失败';
-    error.textContent='请通过 HTTPS 或本机预览地址打开，并允许浏览器使用站点数据。';
+    error.textContent='连接失败，请检查网络后刷新，并使用 HTTPS 地址、允许浏览器使用站点数据。';
   });
 })();
 // Only redraw the small eye layer while its pose changes. The portrait remains
