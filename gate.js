@@ -105,25 +105,42 @@
   el('back').onclick=()=>toggle(false);
   document.onkeydown=e=>{if(e.key==='Escape'&&!el('help').hidden)toggle(false)};
   pass.oninput=()=>{error.textContent='';pass.removeAttribute('aria-invalid')};
+  // Snapshot the submitted value before any network wait or password-manager update.
   el('login').onsubmit=async e=>{
     e.preventDefault();
     if(submit.disabled)return;
+    const input=pass.value.trim();
+    if(!input){error.textContent='请输入访问密码。';pass.focus();return}
+    const bytes=new TextEncoder().encode(input);
     error.textContent='';submit.disabled=true;el('forgot').disabled=true;
     conceal();
     pass.readOnly=true;el('eye').disabled=true;
     submit.setAttribute('aria-busy','true');
+    const controller=new AbortController();
+    const deadline=setTimeout(()=>controller.abort(),30000);
+    let stage='config';
     const waiting=setTimeout(()=>{
       el('progress').textContent='正在验证密码';
       submit.querySelector('span').textContent='正在验证…';
     },500);
     try{
-      const meta=await (await fetch('vault.json',{cache:'no-store'})).json();
+      const response=await fetch('vault.json',{cache:'no-store',signal:controller.signal});
+      if(!response.ok)throw Error('config');
+      const meta=await response.json();
+      clearTimeout(deadline);
+      if(meta.layout!==2||meta.rounds!==600000||!meta.salt||!meta.wrap)throw Error('config');
       const utf=new TextEncoder();
-      const seed=await crypto.subtle.importKey('raw',utf.encode(pass.value),'PBKDF2',false,['deriveKey']);
+      const seed=await crypto.subtle.importKey('raw',bytes,'PBKDF2',false,['deriveKey']);
+      bytes.fill(0);
       pass.value='';
       const kek=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',iterations:meta.rounds,salt:decode(meta.salt)},seed,{name:'AES-GCM',length:256},false,['decrypt']);
       const data=decode(meta.wrap);
+      stage='password';
       const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(0,12),additionalData:utf.encode('visitor')},kek,data.slice(12));
+      stage='session';
+      clearTimeout(waiting);
+      el('progress').textContent='密码正确，正在打开档案';
+      submit.querySelector('span').textContent='正在打开…';
       const key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
       new Uint8Array(raw).fill(0);
       if(!await rpc({op:'unlock',key,remember:el('stay').checked}))throw Error('session');
@@ -135,21 +152,35 @@
       submit.querySelector('span').textContent='Unlock';
       submit.removeAttribute('aria-busy');
       pass.readOnly=false;el('eye').disabled=false;
-      error.textContent=ex.name==='OperationError'?'密码不正确，请重试。':'解锁失败，请刷新页面或取消免密后重试。';
-      submit.disabled=false;el('forgot').disabled=false;pass.setAttribute('aria-invalid','true');
-      pass.parentNode.classList.add('wrong');pass.focus();
-      setTimeout(()=>pass.parentNode.classList.remove('wrong'),400);
+      const wrong=stage==='password'&&ex.name==='OperationError';
+      if(wrong){
+        error.textContent=/[０-９]/.test(input)?'密码不正确，请检查是否输入了全角数字。':'密码不正确，请核对输入或浏览器自动填入的密码。';
+        pass.setAttribute('aria-invalid','true');
+        pass.parentNode.classList.add('wrong');
+        setTimeout(()=>pass.parentNode.classList.remove('wrong'),400);
+      }else if(stage==='session'){
+        error.textContent=el('stay').checked?'密码已通过，但档案未打开。请取消免密后重试。':'密码已通过，但档案加载失败。请检查网络后刷新重试。';
+      }else{
+        error.textContent='暂时无法验证密码，请检查网络后重试。';
+      }
+      submit.disabled=false;el('forgot').disabled=false;pass.focus();
+    }finally{
+      clearTimeout(deadline);
+      bytes.fill(0);
     }
   };
   (async()=>{
+    submit.querySelector('span').textContent='正在连接…';
     if(!sw||!crypto.subtle)throw Error('secure context');
     await sw.register('./worker.js',{updateViaCache:'none'});
     await sw.ready;
     if(!sw.controller)await new Promise(r=>sw.addEventListener('controllerchange',r,{once:true}));
     if(await rpc({op:'status'}))return enter();
+    submit.querySelector('span').textContent='Unlock';
     submit.disabled=false;
   })().catch(()=>{
     motion.skip();
+    submit.querySelector('span').textContent='连接失败';
     error.textContent='请通过 HTTPS 或本机预览地址打开，并允许浏览器使用站点数据。';
   });
 })();
@@ -232,6 +263,8 @@ function portraitMotion(canvas, portrait, skin, reduce, panel) {
     art.style.removeProperty('visibility');
     panel.inert = false;
     gate.removeEventListener('click',finishIntro);
+    panel.removeEventListener('focusin',finishIntro);
+    panel.removeEventListener('pointerdown',finishIntro);
     document.removeEventListener('keydown',shortcut);
     blink = null;
     fit();
@@ -271,6 +304,8 @@ function portraitMotion(canvas, portrait, skin, reduce, panel) {
     art.style.transform = `translateX(-32%) translate(${dx}px,${dy}px) scale(${zoom})`;
     art.style.visibility = 'visible';
     if (t>=6350) {
+      // As soon as the form fades in, the first click or keystroke must reach it.
+      panel.inert=false;
       gate.classList.add('revealing');
       gate.style.setProperty('--reveal',smooth((t-6350)/1440));
     }
@@ -401,6 +436,8 @@ function portraitMotion(canvas, portrait, skin, reduce, panel) {
     detail.src = './close.webp';
     panel.inert=true;
     gate.addEventListener('click',finishIntro);
+    panel.addEventListener('focusin',finishIntro,{once:true});
+    panel.addEventListener('pointerdown',finishIntro,{once:true});
     document.addEventListener('keydown',shortcut);
     watchdog=setTimeout(finishIntro,4000);
     if ([portrait,skin].some(img=>img.complete&&!img.naturalWidth)) finishIntro();

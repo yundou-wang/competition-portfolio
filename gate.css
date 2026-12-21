@@ -403,7 +403,7 @@ button svg {
     opacity:var(--reveal,0);
   }
   .opening.revealing section,.opening.revealing .wordmark {visibility:visible}
-  .opening.revealing section {translate:0 calc(12px - 12px * var(--reveal))}
+  .opening.revealing section {pointer-events:auto;translate:0 calc(12px - 12px * var(--reveal))}
   .opening.revealing #skipIntro {opacity:calc(1 - var(--reveal))}
   main.ready section,main.ready .illustration,main.ready form {animation-delay:-1s,0s}
 }
