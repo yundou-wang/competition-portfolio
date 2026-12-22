@@ -1,5 +1,5 @@
 'use strict';
-const version='_Kaf-A9PoMzn_rfftYwTwA', scope=self.registration.scope;
+const version='QrYd5uYo5FZEca0gqsbWnA', scope=self.registration.scope;
 const encoder=new TextEncoder();
 const types={css:'text/css',html:'text/html',js:'text/javascript',pdf:'application/pdf',webp:'image/webp',jpg:'image/jpeg',png:'image/png',ico:'image/x-icon',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'};
 let current=null, restoring=null, epoch=0;
