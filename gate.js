@@ -2,7 +2,8 @@
 (()=>{
   const el=id=>document.getElementById(id);
   const pass=el('pass'), submit=el('unlock'), error=el('error');
-  const sw=navigator.serviceWorker;
+  let sw;
+  try{sw=navigator.serviceWorker}catch{}
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
   const panel=document.querySelector('section');
   const glare=document.querySelector('.gleam');
@@ -40,12 +41,97 @@
     glare.style.removeProperty('--y');
   });
   const decode=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
-  const rpc=data=>new Promise((resolve,reject)=>{
-    const ch=new MessageChannel();
-    const t=setTimeout(()=>reject(Error('timeout')),data.op==='unlock'?120000:20000);
-    ch.port1.onmessage=e=>{clearTimeout(t);resolve(e.data)};
-    sw.controller.postMessage(data,[ch.port2]);
+  const connection=el('connection');
+  const manual=new URLSearchParams(location.search).get('mode')==='lite';
+  const codes={E01:'后台未就绪',E02:'页面与档案版本不一致',E03:'档案请求失败',E04:'无法保存解锁状态',E05:'文件完整性校验失败',E06:'浏览器未建立会话',E07:'连接超时'};
+  const fail=code=>Object.assign(new Error(code),{code});
+  const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  const timed=(work,ms,code)=>new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(fail(code)),ms);
+    Promise.resolve(work).then(resolve,reject).finally(()=>clearTimeout(timer));
   });
+  const rpc=(data,ms=5000)=>timed(new Promise((resolve,reject)=>{
+    const worker=sw?.controller;
+    if(!worker)return reject(fail('E01'));
+    const ch=new MessageChannel();
+    ch.port1.onmessage=e=>{ch.port1.close();resolve(e.data)};
+    ch.port1.onmessageerror=()=>reject(fail('E06'));
+    worker.postMessage(data,[ch.port2]);
+  }),ms,'E07');
+  let fallback=manual, registration, fresh=false;
+  function report(message){
+    motion.skip();
+    connection.querySelector('span').textContent=message;
+    connection.hidden=false;
+  }
+  function useReader(reason){
+    fallback=true;
+    el('stay').checked=false;
+    el('stay').disabled=true;
+    el('stay').closest('label').hidden=true;
+    el('lite').hidden=true;
+    report(reason+'。兼容模式仅在本页解锁。');
+    connection.classList.add('compat');
+  }
+  async function readBytes(path,refresh=false,signal){
+    for(let i=0;i<4;i++){
+      if(signal?.aborted)throw fail('E06');
+      const url=new URL(path,location.href);
+      if(i||refresh)url.searchParams.set('retry',Date.now()+'-'+i);
+      const ac=new AbortController(),cancel=()=>ac.abort();
+      signal?.addEventListener('abort',cancel,{once:true});
+      const timer=setTimeout(cancel,11000+2000*i);
+      try{
+        const res=await fetch(url,{cache:'no-store',credentials:'omit',redirect:'error',signal:ac.signal});
+        if(!res.ok)throw fail('E03');
+        return await res.arrayBuffer();
+      }catch(e){
+        if(i===3)throw fail(ac.signal.aborted?'E07':'E03');
+      }finally{clearTimeout(timer);signal?.removeEventListener('abort',cancel)}
+      await delay(350*(i+1));
+    }
+  }
+  async function config(refresh){
+    const buf=await readBytes('vault.json',refresh);
+    try{
+      const m=JSON.parse(new TextDecoder().decode(buf));
+      if(m.layout!==2||m.rounds!==600000||!m.salt||!m.wrap||!m.version||!/^sealed\/[0-9a-f]{40}\.bin$/.test(m.manifest))throw fail('E02');
+      return m;
+    }catch{throw fail('E02')}
+  }
+  async function readyWorker(){
+    if(!sw)throw fail('E01');
+    registration=await sw.register('./worker.js',{updateViaCache:'none'});
+    await sw.ready;
+    if(!sw.controller)await new Promise(r=>sw.addEventListener('controllerchange',r,{once:true}));
+    const state=await rpc({op:'status',probe:true});
+    if(state===true||state?.active)return true;
+    if(!state?.version)await updateWorker();
+    return false;
+  }
+  async function updateWorker(){
+    const prev=sw.controller;
+    if(!registration)throw fail('E01');
+    await timed(registration.update(),4800,'E07').catch(()=>{});
+    for(let i=0;i<20&&sw.controller===prev&&(registration.installing||registration.waiting);i++)await delay(100);
+    return rpc({op:'status',probe:true});
+  }
+  async function start(key,meta){
+    const attempt=()=>rpc({op:'unlock',key,remember:el('stay').checked,
+      meta:{version:meta.version,layout:meta.layout,manifest:meta.manifest}},62000);
+    let status=await rpc({op:'status',probe:true});
+    if(status?.version!==meta.version){
+      status=await updateWorker();
+      if(status?.version!==meta.version){
+        const latest=await config(true);
+        if(latest.wrap!==meta.wrap||latest.salt!==meta.salt)throw fail('E02');
+        Object.assign(meta,latest);
+        if(status?.version!==meta.version)throw fail('E02');
+      }
+    }
+    const result=await attempt();
+    if(result!==true)throw Object.assign(fail(result?.code||'E06'),{exhausted:true});
+  }
   const eyes=document.querySelectorAll('.field button');
   let revealTimer;
   function show(button,visible){
@@ -127,8 +213,6 @@
     conceal();
     pass.readOnly=true;el('eye').disabled=true;
     submit.setAttribute('aria-busy','true');
-    const controller=new AbortController();
-    const deadline=setTimeout(()=>controller.abort(),90000);
     let stage='config';
     const slow=setTimeout(()=>{
       submit.querySelector('span').textContent=stage==='session'?'正在加载档案…':'网络较慢，正在连接…';
@@ -138,11 +222,7 @@
       submit.querySelector('span').textContent='正在验证…';
     },500);
     try{
-      const response=await fetch('vault.json',{cache:'no-store',signal:controller.signal});
-      if(!response.ok)throw Error('config');
-      const meta=await response.json();
-      clearTimeout(deadline);
-      if(meta.layout!==2||meta.rounds!==600000||!meta.salt||!meta.wrap)throw Error('config');
+      const meta=await config(fresh);
       const utf=new TextEncoder();
       const seed=await crypto.subtle.importKey('raw',bytes,'PBKDF2',false,['deriveKey']);
       bytes.fill(0);
@@ -157,9 +237,25 @@
       submit.querySelector('span').textContent='正在打开…';
       const key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
       new Uint8Array(raw).fill(0);
-      if(!await rpc({op:'unlock',key,remember:el('stay').checked}))throw Error('session');
-      clearTimeout(waiting);
-      return enter(true);
+      let reason='开启兼容模式';
+      if(!fallback){
+        try{
+          await start(key,meta);
+          return enter(true);
+        }catch(e){
+          const code=codes[e.code]?e.code:'E06';
+          reason=code+' · '+codes[code];
+          if(code==='E05'||code==='E03'||(code==='E07'&&e.exhausted))throw e;
+          if(code==='E02'){
+            const latest=await config(true);
+            if(latest.wrap!==meta.wrap||latest.salt!==meta.salt)throw e;
+            Object.assign(meta,latest);
+          }
+        }
+      }
+      clearTimeout(slow);
+      submit.querySelector('span').textContent='正在打开兼容目录…';
+      await reader(key,meta,reason);
     }catch(ex){
       clearTimeout(waiting);
       el('progress').textContent='';
@@ -172,45 +268,246 @@
         pass.setAttribute('aria-invalid','true');
         pass.parentNode.classList.add('wrong');
         setTimeout(()=>pass.parentNode.classList.remove('wrong'),400);
-      }else if(stage==='session'){
-        error.textContent=el('stay').checked?'密码已通过，但档案未打开。请取消免密后重试。':'密码已通过，但档案加载失败。请检查网络后刷新重试。';
       }else{
-        error.textContent='暂时无法验证密码，请检查网络后重试。';
+        const code=codes[ex.code]?ex.code:stage==='config'?'E03':'E06';
+        error.textContent=(stage==='session'?'密码已通过。':'')+code+' · '+codes[code]+'。';
+        connection.classList.remove('compat');
+        report('请重新连接后再试。');
+        fresh=true;
       }
       submit.disabled=false;el('forgot').disabled=false;pass.focus();
     }finally{
-      clearTimeout(deadline);
       clearTimeout(slow);
       bytes.fill(0);
     }
   };
-  // Keep transport errors separate from form validation and editing.
-  const connection=el('connection');
-  function reportConnection(message){
-    motion.skip();
-    connection.querySelector('span').textContent=message;
-    connection.hidden=false;
-  }
-  const delayed=setTimeout(()=>reportConnection('连接较慢，可以继续等待或重新连接。'),12000);
   el('boot').hidden=true;
   panel.closest('main').classList.remove('booting');
+  el('reconnect').onclick=async()=>{
+    el('reconnect').disabled=true;
+    if(registration)await updateWorker().catch(()=>{});
+    const url=new URL('./index.html',location.href);
+    url.searchParams.set('refresh',Date.now());
+    location.replace(url);
+  };
   (async()=>{
-    submit.querySelector('span').textContent='正在连接…';
-    if(!sw||!crypto.subtle)throw Error('secure context');
-    await sw.register('./worker.js',{updateViaCache:'none'});
-    await sw.ready;
-    if(!sw.controller)await new Promise(r=>sw.addEventListener('controllerchange',r,{once:true}));
-    const active=await rpc({op:'status'});
-    connection.hidden=true;
-    if(active)return enter();
+    if(!crypto.subtle){report('缺少加密功能，请使用系统浏览器打开 HTTPS 网址。');return}
+    if(manual)useReader('已选择兼容模式');
+    else{
+      let active=false;
+      try{active=await timed(readyWorker(),9500,'E07')}
+      catch(e){useReader(e.code==='E07'?'E07 · 连接超时':'E01 · 后台未就绪')}
+      if(active)return enter();
+    }
     submit.querySelector('span').textContent='Unlock';
     submit.disabled=false;
-  })().catch(()=>{
-    submit.querySelector('span').textContent='连接失败';
-    reportConnection(!sw||!crypto.subtle
-      ?'浏览器未提供登录所需的功能。请使用 HTTPS 地址，并允许本站使用网站数据。'
-      :'连接失败，请检查网络和浏览器的网站数据设置。');
-  }).finally(()=>clearTimeout(delayed));
+  })().catch(()=>report('E01 · 连接失败，请重新连接。'));
+  // A short-lived, read-only viewer. Plaintext and file URLs stay in this page.
+  async function reader(key,meta,reason){
+    const decoder=new TextDecoder(),encoder=new TextEncoder();
+    const urls=new Set(),expires=Date.now()+86400000;
+    let closed=false,view=0,observer,cancel=new AbortController();
+    async function read(name,path,signal){
+      if(closed||Date.now()>=expires)throw fail('E06');
+      if(!/^sealed\/[a-f0-9]{40}\.bin$/.test(path))throw fail('E05');
+      const b=new Uint8Array(await readBytes(path,true,signal));
+      try{
+        const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12),additionalData:encoder.encode(name)},key,b.slice(12));
+        const length=new DataView(plain).getUint32(0);
+        if(length>plain.byteLength-4||closed||signal.aborted)throw fail('E05');
+        return new Uint8Array(plain,4,length);
+      }catch{throw fail('E05')}
+    }
+    const data=await read('manifest',meta.manifest,cancel.signal);
+    let files;
+    try{files=JSON.parse(decoder.decode(data))}catch{throw fail('E05')}
+    const nameOf=s=>{
+      const u=new URL(s,location.href);
+      const base=new URL('./',location.href);
+      if(u.origin!==base.origin||!u.pathname.startsWith(base.pathname))throw fail('E05');
+      const n=decodeURIComponent(u.pathname.slice(base.pathname.length));
+      if(!Object.prototype.hasOwnProperty.call(files,n)||n.startsWith('@'))throw fail('E05');
+      return n;
+    };
+    async function doc(name){
+      const bytes=await read(name,files[name],cancel.signal);
+      // Inert template only. Never insert decrypted HTML, scripts or event handlers.
+      const t=document.createElement('template');
+      t.innerHTML=decoder.decode(bytes);
+      return t.content;
+    }
+    const groups=[['国家级','省级','市级','校级'],['一等奖','二等奖','三等奖']]
+    const levels=new Map([['国家','国家级'],['国赛','国家级'],['国家级','国家级'],['省级','省级'],['省赛','省级'],['市级','市级'],['市赛','市级'],['校级','校级'],['校赛','校级']])
+    const fold=s=>s.normalize('NFKC').toLowerCase().replace(/[\s·—•、，,《》。“”"：:()（）-]/gu,'')
+    function splitFilter(word){
+      const parts=word.match(/^(20\d\d年?)?(国家级?|国赛|省级|省赛|市级|市赛|校级|校赛)?([一二三]等奖)?$/)
+      return parts?parts.slice(1).filter(Boolean):[word]
+    }
+    function matches(e,word){
+      if(levels.has(word))return e.level===levels.get(word)
+      if(groups[1].includes(word))return e.prize===word
+      if(/^20\d\d年?$/.test(word))return e.year===word.slice(0,4)
+      if(/^#?\d{1,3}$/.test(word))return Number(e.number)===Number(word.replace('#',''))
+      return e.text.includes(fold(word))
+    }
+    const home=await doc('index.html');
+    const cards=Array.from(home.querySelectorAll('.award-rail .award-item'),a=>{
+      const img=a.querySelector('img'),alt=img.alt;
+      const thumb=img.getAttribute('srcset')?.split(',')[0].trim().split(/\s+/)[0]||img.getAttribute('src');
+      const level=a.dataset.level||alt.match(/国家级|[省市校]级/)?.[0]||'';
+      const rank=a.dataset.prize||alt.match(/[一二三]等奖/)?.[0]||'';
+      const title=a.dataset.title||a.getAttribute('aria-label')?.match(/《([^》]+)》/)?.[1]||'';
+      const page=nameOf(a.getAttribute('href'));
+      const number=alt.match(/^\d+/)?.[0]||'';
+      const year=a.dataset.year||page.match(/20\d\d/)?.[0]||a.closest('[data-folder-year]')?.dataset.folderYear||'';
+      return {page,alt,title,level,rank,year,number,prize:rank,thumb:nameOf(thumb),text:fold([alt,title,a.dataset.alias,a.dataset.contest,a.getAttribute('aria-label'),year,level,rank].join(' '))};
+    });
+    if(!cards.length)throw fail('E05');
+    const make=(tag,cls,text)=>{
+      const e=document.createElement(tag);e.className=cls;
+      if(text)e.textContent=text;return e;
+    };
+    const button=(label,action,cls='')=>{
+      const e=make('button',cls,label);e.type='button';e.onclick=action;return e;
+    };
+    const root=make('div','reader'),top=make('header','rd-head'),body=make('div','rd-body');
+    const heading=make('strong','','档案目录'),bar=make('div','rd-bar');
+    let bus;
+    try{bus=new BroadcastChannel('archive-lock:'+new URL('./',location.href).pathname)}catch{}
+    function reset(){
+      view++;observer?.disconnect();cancel.abort();cancel=new AbortController();
+      for(const u of urls)URL.revokeObjectURL(u);
+      urls.clear();body.replaceChildren();
+    }
+    function close(notify=false,navigate=true){
+      if(closed)return;
+      closed=true;reset();key=null;files=null;
+      root.replaceChildren();clearTimeout(deadline);
+      const done=()=>{bus?.close();if(navigate)location.replace(new URL('./index.html',location.href))};
+      if(notify){
+        bus?.postMessage('lock');
+        if(sw?.controller){rpc({op:'lock'}).then(done,done);return}
+      }
+      done();
+    }
+    const deadline=setTimeout(()=>close(true),expires-Date.now());
+    if(bus)bus.onmessage=e=>{if(e.data==='lock')close()};
+    sw?.addEventListener('message',e=>{if(e.data?.op==='locked')close()});
+    addEventListener('pagehide',()=>close(false,false),{once:true});
+    addEventListener('pageshow',e=>{if(e.persisted&&closed)location.reload()});
+    document.addEventListener('visibilitychange',()=>{if(Date.now()>=expires)close(true)});
+    const back=button('‹ 目录',()=>list(true));
+    bar.append(back,heading,button('退出',()=>close(true),'rd-exit'));
+    const note=make('p','rd-note',reason+' · 兼容目录仅本页有效，刷新后需重新登录。');
+    const search=make('input','rd-input');search.placeholder='搜索编号、比赛、作品或奖项';search.type='search';search.autocomplete='off';
+    search.setAttribute('aria-label',search.placeholder);
+    const filters=make('div','rd-filters'),selected=[new Set(),new Set()];
+    for(const [i,group] of groups.entries()){
+      for(const item of group){
+        const e=button(item,()=>{
+          const s=selected[i];s.has(item)?s.delete(item):s.add(item);
+          e.setAttribute('aria-pressed',String(s.has(item)));list();
+        });
+        e.setAttribute('aria-pressed','false');filters.append(e);
+      }
+    }
+    top.append(bar,note,search,filters);root.append(top,body);
+    const types={xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',png:'image/png',webp:'image/webp',jpg:'image/jpeg',jpeg:'image/jpeg',pdf:'application/pdf'};
+    async function url(name,v){
+      const bytes=await read(name,files[name],cancel.signal);
+      if(closed||v!==view)throw fail('E06');
+      const ext=name.split('.').pop().toLowerCase();
+      const u=URL.createObjectURL(new Blob([bytes],{type:types[ext]||'application/octet-stream'}));
+      urls.add(u);return u;
+    }
+    function watch(){
+      const v=view,queue=[];
+      let active=0;
+      async function drain(){
+        if(active>=3||!queue.length||v!==view)return;
+        const img=queue.shift();active++;
+        try{
+          img.src=await url(img.dataset.object,v);await img.decode();
+        }catch(e){
+          if(v===view)img.replaceWith(button('图片未加载，点击重试',event=>{
+            event.stopPropagation();event.currentTarget.replaceWith(img);queue.push(img);drain();
+          },'rd-again'));
+        }finally{active--;drain()}
+      }
+      const add=i=>{queue.push(i);drain()};
+      if(!window.IntersectionObserver){body.querySelectorAll('img').forEach(add);return}
+      observer=new IntersectionObserver(entries=>{
+        if(v!==view)return;
+        for(const e of entries)if(e.isIntersecting){observer.unobserve(e.target);add(e.target)}
+      },{rootMargin:'240px'});
+      body.querySelectorAll('img').forEach(i=>observer.observe(i));
+    }
+    const picture=(name,alt)=>{
+      const img=make('img','');img.alt=alt;img.dataset.object=name;return img;
+    };
+    let y=0;
+    function list(restore=false){
+      reset();body.className='rd-body rd-grid';back.hidden=true;note.hidden=search.hidden=filters.hidden=false;
+      const words=search.value.trim().split(/\s+/).filter(Boolean).flatMap(splitFilter);
+      for(const c of cards){
+        if(selected[0].size&&!selected[0].has(c.level)||selected[1].size&&!selected[1].has(c.rank))continue;
+        if(!words.every(w=>matches(c,w)))continue;
+        const tile=button('',()=>{y=scrollY;detail(c.page)},'rd-card');
+        tile.append(picture(c.thumb,c.alt),make('span','',c.alt));
+        if(c.title)tile.append(make('small','',c.title));
+        body.append(tile);
+      }
+      heading.textContent='档案目录 · '+body.childElementCount;
+      if(!body.childElementCount)body.append(make('p','','未找到相关档案'));
+      scrollTo(0,restore?y:0);watch();
+    }
+    async function detail(name){
+      reset();const v=view;
+      body.className='rd-body rd-detail';back.hidden=false;note.hidden=search.hidden=filters.hidden=true;
+      heading.textContent='正在加载…';scrollTo(0,0);
+      try{
+        const page=await doc(name);
+        if(view!==v)return;
+        heading.textContent='档案详情';
+        body.append(make('h2','',page.querySelector('h1')?.textContent||'档案详情'));
+        const actions=make('div','rd-actions');
+        for(const a of page.querySelectorAll('a[href]')){
+          const path=a.getAttribute('href');
+          if(!path||path.startsWith('#')||path.startsWith('index.html'))continue;
+          if(/^https:\/\//i.test(path)){
+            const out=make('a','',a.textContent.trim());
+            out.href=path;out.target='_blank';out.rel='noopener noreferrer';actions.append(out);
+            continue;
+          }
+          if(!a.hasAttribute('download')&&!path.endsWith('.html'))continue;
+          const next=nameOf(path),label=a.textContent.trim();
+          if(next.endsWith('.html'))actions.append(button(label,()=>detail(next)));
+          else actions.append(button(label,async e=>{
+            const btn=e.currentTarget;btn.disabled=true;btn.textContent='正在准备…';
+            try{
+              const u=await url(next,v);
+              const anchor=make('a','',label);anchor.href=u;anchor.download=a.getAttribute('download')||next.split('/').pop();
+              btn.replaceWith(anchor);anchor.click();
+            }catch{btn.disabled=false;btn.textContent='重试下载'}
+          }));
+        }
+        body.append(actions);
+        for(const img of page.querySelectorAll('main img[src]')){
+          const e=picture(nameOf(img.getAttribute('src')),img.alt);
+          if(img.width&&img.height){e.width=img.width;e.height=img.height}
+          body.append(e);
+        }
+        for(const cap of page.querySelectorAll('figcaption'))body.append(make('p','',cap.textContent.trim()));
+        watch();
+      }catch(e){
+        if(v===view){heading.textContent='加载失败';body.append(button('重新加载',()=>detail(name)))}
+      }
+    }
+    search.oninput=()=>list();
+    document.querySelector('main').hidden=true;
+    document.body.append(root);
+    list();
+  }
 })();
 // Only redraw the small eye layer while its pose changes. The portrait remains
 // usable on its own if canvas, the second drawing, or motion is unavailable.
@@ -442,7 +739,8 @@ function portraitMotion(canvas, portrait, skin, reduce, panel) {
   if (intro) {
     // The preceding service worker denies close.webp. Retry after takeover,
     // but never interrupt a fallback shot that is already playing.
-    const sw = navigator.serviceWorker;
+    let sw;
+    try{sw=navigator.serviceWorker}catch{}
     const previous = sw?.controller;
     waiting = true;
     function settleDetail(loaded) {

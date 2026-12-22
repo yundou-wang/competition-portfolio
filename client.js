@@ -44,6 +44,9 @@
     },{once:true});
   }
   reveal();
+  let lockBus;
+  try{lockBus=new BroadcastChannel('archive-lock:'+new URL('./',location.href).pathname)}catch{}
+  if(lockBus)lockBus.onmessage=e=>{if(e.data==='lock')leave()};
   function leave(){
     if(leaving)return;
     leaving=true;live=null;clearTimeout(timer);
@@ -150,6 +153,7 @@
       live=null;
       document.documentElement.style.visibility='hidden';
       if(!sw.controller)return leave();
+      lockBus?.postMessage('lock');
       sw.controller.postMessage({op:'lock'});
     };
     document.body.append(b);
