@@ -140,8 +140,13 @@ async function deliver(event,name){
     data=new TextDecoder().decode(data).replace('</head>','<meta name="referrer" content="no-referrer"><script src="./client.js?v=archive3"></script></head>');
   }
   if(name==='site.js'){
-    const before="(async()=>{if(document.getElementById('award-rail-2026')){try{const m=await import('./portfolio.js');await m.mount()}catch{console.warn('Private manager unavailable')}}\n"
+    const before="(async()=>{if(document.getElementById('award-rail-2026')){try{const m=await import('./portfolio.js?v=54');await m.mount()}catch{console.warn('Private manager unavailable')}}\n"
     data=before+new TextDecoder().decode(data)
+      .replace('const step = () => (cards.at(-1)', 'const step = () => cards.length === 1 ? 1 : (cards.at(-1)')
+      .replace("const key='cover-trip:'+location.pathname", "const key='cover-trip:'+rail.id+':'+location.pathname")
+      .replace("url.searchParams.get('folder') === '2025' || url.hash === '#index-2025'", "!document.getElementById('index-2025') && (url.searchParams.get('folder') === '2025' || url.hash === '#index-2025')")
+      .replace(/  track\.addEventListener\('wheel',[\s\S]*?\}, \{passive: false\}\);/, "  track.addEventListener('wheel', () => {target=null}, {passive:true});")
+      .replace("let wheel = null;", "")
       .replace('const index = Number(value) - 1;', 'const index = cards.findIndex((c,i)=>Number(c.dataset.archiveId||i+1)===Number(value));')
       .replace('input.value = number(first + 1);','input.value = number(Number(cards[first]?.dataset.archiveId||first+1));')
       .replace("'请输入 1 到 ' + cards.length + ' 之间的整数'", "'请输入现有作品编号'")
@@ -171,6 +176,7 @@ self.onfetch=e=>{
   if(name==='404.html'&&e.request.mode==='navigate'){
     e.respondWith(Response.redirect(new URL('index.html',scope),302));return;
   }
+  if(['authorize.js','card.js','cloud.js','dock.css','item.html','portfolio.js','studio.css','studio.html','studio.js'].includes(name)){e.respondWith(fetch(e.request,{cache:'no-cache'}));return}
   if(publicFiles.has(name)||name.startsWith('sealed/'))return;
   e.respondWith(deliver(e,name).catch(()=>new Response('请刷新页面后重试',{status:503,headers:{'Content-Type':'text/plain;charset=utf-8'}})));
 };

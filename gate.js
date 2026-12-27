@@ -345,7 +345,7 @@
     }
     function matches(e,word){
       if(levels.has(word))return e.level===levels.get(word)
-      if(groups[1].includes(word))return e.prize===word
+      if(groups[1].includes(word))return e.prize.endsWith(word)
       if(/^20\d\d年?$/.test(word))return e.year===word.slice(0,4)
       if(/^#?\d{1,3}$/.test(word))return Number(e.number)===Number(word.replace('#',''))
       return e.text.includes(fold(word))
@@ -451,7 +451,7 @@
       reset();body.className='rd-body rd-grid';back.hidden=true;note.hidden=search.hidden=filters.hidden=false;
       const words=search.value.trim().split(/\s+/).filter(Boolean).flatMap(splitFilter);
       for(const c of cards){
-        if(selected[0].size&&!selected[0].has(c.level)||selected[1].size&&!selected[1].has(c.rank))continue;
+        if(selected[0].size&&!selected[0].has(c.level)||selected[1].size&&![...selected[1]].some(prize=>c.rank.endsWith(prize)))continue;
         if(!words.every(w=>matches(c,w)))continue;
         const tile=button('',()=>{y=scrollY;c.open?c.open():detail(c.page)},'rd-card');
         const cover=c.privateCard?make('img',''):picture(c.thumb,c.alt)
@@ -527,12 +527,12 @@
         cards.splice(0,cards.length,...rows.map(r=>{
           if(!r.changed)return originals[r.id-1]
           const alt=[String(r.id).padStart(2,'0'),r.level,r.year+'年',r.name,r.prize].join(' ')
-          return {alt,title:r.work,number:r.id,level:r.level,year:String(r.year),rank:r.prize,prize:r.prize,text:fold(alt+r.work),privateCard:img=>picture(r).then(src=>img.src=src),open:()=>open(r.id)}
+          return {alt,title:r.work,number:String(r.id),level:r.level,year:String(r.year),rank:r.prize,prize:r.prize,text:fold(alt+r.work),privateCard:img=>picture(r).then(src=>img.src=src),open:()=>open(r.id)}
         }))
         if(body.classList.contains('rd-grid'))list(true)
       }
     }
-    import('./portfolio.js').then(m=>m.mount(liteAPI)).catch(()=>{note.textContent='私人同步暂不可用，请刷新重试。'})
+    import('./portfolio.js?v=54').then(m=>m.mount(liteAPI)).catch(()=>{note.textContent='私人同步暂不可用，请刷新重试。'})
   }
 })();
 // Only redraw the small eye layer while its pose changes. The portrait remains

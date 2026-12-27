@@ -2,15 +2,45 @@ import {authorize} from './authorize.js'
 const bridge=parent!==window&&parent.archiveBridge?.(window)
 if(!bridge){location.replace('index.html?folder=2026#index');await new Promise(()=>{})}
 const loaded=new Map()
+const failed=new Set(),loading=new Set()
+let dirtySave='', redrawFiles=null,originalPic=''
+function refreshStatus(){
+ if(saving)return
+ if(dirtySave)return status('未保存 · 请重试',true)
+ if(stale)return status('目录已更新',true)
+ if(dirty)return status('修改未保存',true)
+ if(bridge.error())return status('连接待重试',true)
+ if(failed.size)return status('部分材料未加载',true)
+ if(loading.size)return status('材料加载中')
+ status('已同步')
+}
+async function loadOne(f){
+ if(!f||f.local||loaded.has(f.key)||loading.has(f.key))return
+ loading.add(f.key);failed.delete(f.key)
+ try{loaded.set(f.key,await bridge.media(f))}
+ catch{failed.add(f.key)}
+ finally{loading.delete(f.key);redrawFiles?.();refreshStatus()}
+}
 async function hydrate(r){
  const assets=[r.cover,r.bg,...r.materials].filter(Boolean)
  let i=0
- await Promise.all(Array.from({length:3},async()=>{while(i<assets.length){
-  const f=assets[i++]
-  if(!f.local&&!loaded.has(f.key))loaded.set(f.key,await bridge.media(f))
- }}))
- if(r.pic)r.pic=await bridge.photo(r.pic)
+ await Promise.all(Array.from({length:3},async()=>{while(i<assets.length)await loadOne(assets[i++])}))
 }
+function retryButton(f){
+ if(!f||url(f))return ''
+ return failed.has(f.key)?'<button type="button" class="btn" data-retry="'+h(f.key)+'">重试</button>':'<small>读取中…</small>'
+}
+function missingImages(r){
+ return [r.cover,r.bg].filter(a=>a&&!url(a)).map(a=>'<div class="file"><span>'+h(a.name)+'</span>'+retryButton(a)+'</div>').join('')
+}
+document.addEventListener('click',async e=>{
+ const button=e.target.closest('[data-retry]')
+ if(!button)return
+ const item=db.rows.flatMap(r=>[r.cover,r.bg,...r.materials]).find(a=>a?.key===button.dataset.retry)
+ if(!item)return
+ button.disabled=true;button.textContent='重试中…'
+ await loadOne(item)
+})
 async function backgrounds(){
  for(const [key,path] of [['--train','assets/competition-train.jpg'],['--snow','assets/2026-vocational-innovation-snow.png']]){
   try{document.body.style.setProperty(key,'url("'+await bridge.photo(path)+'")')}catch{}
@@ -73,18 +103,31 @@ async function change(op){
  try{
  main.inert=true
  const result=await bridge.update({...op,rev:db.rev},files,msg=>status(msg))
- dirty=false;db.rev=result.rev;status('已同步')
- if(result.id){location.replace('item.html?id='+result.id+'&saved');return}
+ dirty=false;dirtySave='';db.rev=result.rev;status('已同步')
+ if(result.id){location.replace('item.html?id='+result.id+'&saved&v=54');return}
  const offset=window.scrollY
  db=await api('state');listing();scrollTo(0,offset);note(op.action==='move'?'已更新顺序':op.action==='restore'?'已恢复原版':'已删除私人项目')
- }catch(e){status('同步失败',true);if(e.message.includes('另一端'))stale=true;note(e instanceof TypeError?'连接中断，内容已保留，请重试。':e.message)}
+ }catch(e){
+   const msg=e instanceof TypeError?'连接中断，内容已保留，请重试。':e.message
+   if(e.message.includes('另一端'))stale=true
+   if(op.action==='save'){
+    dirty=true;dirtySave=msg
+    $('#info').textContent='尚未保存。'+msg
+    $('#save').textContent='重新保存'
+    status('未保存 · 请重试',true)
+   }else status('同步失败',true)
+   note(msg)
+ }
  finally{saving=false;main.inert=false}
 }
 function listing(){
+ const prior=$('#find'),query=prior?.value??q.get('filter')??'',filterIndex=$('#filter')?.selectedIndex||0
+ const editingQuery=prior&&document.activeElement===prior,selection=editingQuery?[prior.selectionStart,prior.selectionEnd]:null
+ const top=window.scrollY
  main.className='panel list'
  main.innerHTML='<div class="title"><h1>比赛管理<small>'+db.rows.length+' 项</small></h1><a class="btn primary" href="studio.html?new">＋ 新建比赛</a></div><div class="tools"><input type="search" id="find" aria-label="搜索项目" placeholder="搜索编号、赛事或作品"><select id="filter" aria-label="筛选项目"><option>全部项目</option><option>私人新增</option><option>已修改</option></select></div><div id="rows"></div>'
  const find=$('#find'),filter=$('#filter')
- find.value=q.get('filter')||''
+ find.value=query;filter.selectedIndex=filterIndex
  function update(){
  watch.disconnect()
  const entries=db.rows.filter(r=>(!filter.selectedIndex||(filter.selectedIndex===1?r.id>70:r.changed))&&[num(r.id),r.name,r.work,r.year,r.level,r.prize].join(' ').toLowerCase().includes(find.value.trim().toLowerCase()))
@@ -92,6 +135,8 @@ function listing(){
   document.querySelectorAll('[data-cover]').forEach(el=>watch.observe(el))
  }
  find.oninput=filter.onchange=update;update()
+ if(editingQuery){find.focus({preventScroll:true});find.setSelectionRange(...selection)}
+ scrollTo(0,top)
  $('#rows').onclick=e=>{
  const entry=e.target.closest('.entry');if(!entry)return
  const id=Number(entry.dataset.id),r=db.rows.find(r=>r.id===id)
@@ -112,10 +157,11 @@ function view(r,preview=false){
  if(!group.length)return ''
  return '<h3>'+titles[k]+'</h3>'+group.map(f=>{
  const link=url(f)
+ if(!link)return '<div class="file">'+icon(k)+'<span>'+h(f.name)+'</span>'+(preview?'<small>暂未加载</small>':retryButton(f))+'</div>'
  return (image(f)?'<div class="canvas" tabindex="0" role="button" aria-label="放大图片"><img alt="'+h(f.name)+'" src="'+link+'">'+rects(f.boxes||[])+'</div>':'')+`<div class="file">${icon(k)}<span>${h(f.name)}　<small>${size(f.size)}</small></span><a class="btn" href="${link}" download="${h(f.name)}">下载原件</a></div>`
  }).join('')
  }).join('')
- return `<article class="viewer" ${r.bg?'style="--back:url('+url(r.bg)+')"':''}><div class="summary"><div class="between"><b>№ ${num(r.id)}　/　${r.year}</b><span>${h(r.level)} · ${h(r.prize)}</span></div><h1>${h(r.name||'比赛名称')}</h1><div class="muted">${h(r.work)}</div>${r.link?'<a class="btn" href="'+r.link+'" data-original>查看原有证明及下载 ↗</a>':''}</div>${groups||(!r.link?'<p style="margin-top:90px;text-align:center">尚未添加证明材料</p>':'')}</article>`
+ return `<article class="viewer" ${r.bg&&url(r.bg)?'style="--back:url('+url(r.bg)+')"':''}><div class="summary"><div class="between"><b>№ ${num(r.id)}　/　${r.year}</b><span>${h(r.level)} · ${h(r.prize)}</span></div><h1>${h(r.name||'比赛名称')}</h1><div class="muted">${h(r.work)}</div>${r.link?'<a class="btn" href="'+r.link+'" data-original>查看原有证明及下载 ↗</a>':''}</div>${preview?'':missingImages(r)}${groups||(!r.link?'<p style="margin-top:90px;text-align:center">尚未添加证明材料</p>':'')}</article>`
 }
 function attachZoom(node){
  node.querySelectorAll('.canvas').forEach(c=>{
@@ -135,7 +181,7 @@ function detail(){
  document.title=r.name
  main.innerHTML=(db.admin?`<div class="title"><a href="studio.html">管理项目</a><div class="actions"><a class="btn" href="studio.html?edit=${r.id}">编辑项目</a><a class="btn primary" href="studio.html?new">＋ 新建比赛</a></div></div>`:'')+view(r)
  attachZoom(main)
- if(q.has('saved')){note('已保存到私有仓库');history.replaceState({},'','item.html?id='+r.id)}
+ if(q.has('saved')){q.delete('saved');note('已保存到私有仓库');history.replaceState({},'','item.html?id='+r.id+'&v=54')}
 }
 function annotate(item,done){
  const boxes=structuredClone(item.boxes||[]);let active=boxes.length-1,drag=null
@@ -180,8 +226,8 @@ function editor(){
  editing=true
  const id=Number(q.get('edit')),old=db.rows.find(r=>r.id===id)
  if(id&&!old)return detail()
- const r=old?structuredClone(old):{id:db.next,name:'',year:new Date().getFullYear(),level:'校级',work:'',prize:'二等奖',materials:[]}
- const levels=['校级','市级','省级','国家级','国际级','其他'],prizes=['特等奖','一等奖','二等奖','三等奖','团体一等奖','团体二等奖','团体三等奖','优秀奖','金奖','银奖','铜奖','晋级','立项','结项','课题']
+ const r=old?structuredClone(old):{id:db.next,name:'',year:Number(q.get('year'))||new Date().getFullYear(),level:'校级',work:'',prize:'二等奖',materials:[]}
+ const levels=['校级','市级','省级','国家级','国际级','其他'],prizes=['特等奖','一等奖','二等奖','三等奖','团体一等奖','团体二等奖','团体三等奖','优秀奖','金奖','银奖','铜奖','晋级','立项','结项','课题','一般课题','理论测试晋级']
  const custom=!prizes.includes(r.prize)
  main.className='panel'
  main.innerHTML=`<form id="editor">
@@ -201,7 +247,8 @@ function editor(){
  <label>作品名称 <small>选填</small><input name="work" maxlength="120" value="${h(r.work)}" placeholder="填写参赛作品或团队名称"></label>
  <div class="material"><div class="between"><h3>证明材料</h3><small>支持多选和拖入</small></div>
  <div class="uploads">${Object.keys(titles).map(k=>'<button type="button" data-pick="'+k+'">'+icon(k)+titles[k]+'</button>').join('')}</div>
- <p>支持图片、PDF、Word 和 Excel，单个文件不超过 40 MB。</p>
+ <p>图片、PDF、Word、Excel · 单个文件最多 40 MB，最多 60 个附件。</p>
+ <p id="quota" aria-live="polite"></p><p id="limit" role="alert"></p>
  ${r.link?'<p>原有证明和附件保留在<a href="'+r.link+'" data-original>原始档案 ↗</a>，可在这里补充材料。</p>':''}
  <div id="uploads"></div></div>
  </section></div>
@@ -214,31 +261,40 @@ function editor(){
   const fromOriginal=old&&(!old.changed||old.keepPic)&&!['year','name','level','prize'].some(k=>old[k]!==r[k])&&!r.auto
   if(previewURL)URL.revokeObjectURL(previewURL)
   const sample=$('#sample')
-  if(r.cover)sample.src=url(r.cover)
-  else if(fromOriginal)sample.src=r.pic
+  if(r.cover&&url(r.cover))sample.src=url(r.cover)
+  else if(fromOriginal&&originalPic)sample.src=originalPic
   else{previewURL=URL.createObjectURL(new Blob([card(r)],{type:'image/svg+xml'}));sample.src=previewURL}
-  $('.paper').style.setProperty('--bg',r.bg?'url('+url(r.bg)+')':"var(--snow,none)")
+  $('.paper').style.setProperty('--bg',r.bg&&url(r.bg)?'url('+url(r.bg)+')':"var(--snow,none)")
   $('#caption').textContent=r.cover?'自定义封面 · 请核对奖项':fromOriginal?'原始封面':'自动排版 · 实时预览'
   $('#auto').hidden=!r.cover&&!fromOriginal;$('#resetBg').hidden=!r.bg
  }
- function modified(){dirty=true;syncRow()}
+ function modified(){dirty=true;syncRow();refreshStatus()}
  f.oninput=modified;syncRow()
+ const localSize=skip=>[r.cover,r.bg,...r.materials].reduce((n,f)=>n+(f?.local&&f!==skip?f.size:0),0)
  function renderFiles(){
-  $('#uploads').innerHTML=r.materials.map((a,i)=>`<div class="file" data-index="${i}">${image(a)?'<img src="'+url(a)+'" alt="">':icon(a.kind)}<span title="${h(a.name)}">${h(a.name)}<br><small>${titles[a.kind]} · ${size(a.size)}</small></span>${a.kind==='notice'?'<button type="button" data-mark>'+(a.boxes?.length?'红框 × '+a.boxes.length:'画红框')+'</button>':''}<button type="button" class="danger" data-remove aria-label="移除附件">移除</button></div>`).join('')
+  $('#quota').textContent='附件 '+r.materials.length+' / 60 · 本次上传 '+(localSize()/1048576).toFixed(1)+' / 100 MB（含封面与背景）'
+  $('#uploads').innerHTML=missingImages(r)+r.materials.map((a,i)=>`<div class="file" data-index="${i}">${image(a)&&url(a)?'<img src="'+url(a)+'" alt="">':icon(a.kind)}<span title="${h(a.name)}">${h(a.name)}<br><small>${titles[a.kind]} · ${size(a.size)}</small></span>${!url(a)?retryButton(a):a.kind==='notice'?'<button type="button" data-mark>'+(a.boxes?.length?'红框 × '+a.boxes.length:'画红框')+'</button>':''}<button type="button" class="danger" data-remove aria-label="移除附件">移除</button></div>`).join('')
  }
+ redrawFiles=()=>{syncRow();renderFiles()}
  renderFiles()
- function forget(item){if(item?.local){URL.revokeObjectURL(url(item));files.delete(item.local)}}
+ function forget(item){$('#limit').textContent='';if(item?.key)failed.delete(item.key);if(item?.local){URL.revokeObjectURL(url(item));files.delete(item.local)}}
  $('#uploads').onclick=e=>{
   const x=e.target.closest('[data-index]');if(!x)return
   const i=Number(x.dataset.index)
   if(e.target.hasAttribute('data-mark'))annotate(r.materials[i],()=>{modified();renderFiles()})
   if(e.target.hasAttribute('data-remove')){forget(r.materials[i]);r.materials.splice(i,1);modified();renderFiles()}
  }
- for(const [key,k] of [['#auto','cover'],['#resetBg','bg']])$(key).onclick=()=>{forget(r[k]);delete r[k];if(k==='cover')r.auto=true;modified()}
+ for(const [key,k] of [['#auto','cover'],['#resetBg','bg']])$(key).onclick=()=>{forget(r[k]);delete r[k];if(k==='cover')r.auto=true;modified();renderFiles()}
  const images='.png,.jpg,.jpeg,.webp',formats=images+',.docx,.doc,.pdf,.xls,.xlsx'
  async function add(kind,list){
   const single=['cover','bg'].includes(kind)
   if(single&&list.length>1)return note('封面或背景每次选择一张图片。')
+  if(uploads)return note('正在处理上一批文件，请稍等。')
+  const warn=msg=>{$('#limit').textContent=msg;note(msg)}
+  $('#limit').textContent=''
+  if(!single&&r.materials.length+list.length>60)return warn('已选 '+r.materials.length+' 个，本次超出 '+(r.materials.length+list.length-60)+' 个。请减少后重新选择，本批未添加。')
+  if(list.some(f=>f.size>40*1048576))return warn('单个文件不能超过 40 MB，本批未添加。')
+  if(localSize(single?r[kind]:null)+list.reduce((n,f)=>n+f.size,0)>100*1048576)return warn('本次上传总量超过 100 MB，请分批保存。本批未添加。')
   uploads++;$('#save').disabled=true
   try{
    for(const file of list){
@@ -283,7 +339,7 @@ function navigate(a){
  const link=a.getAttribute('href')
  if(link.startsWith('index.html'))return bridge.close()
  if(db?.rows.some(r=>r.link===link))return bridge.original(link)
- location.href=a.href
+ const next=new URL(a.href);next.searchParams.set('v','54');location.href=next.href
 }
 document.addEventListener('click',e=>{
  const a=e.target.closest('a[href]')
@@ -294,11 +350,12 @@ async function start(){
  if(q.has('connect'))return authorize(bridge,main,sync)
  db=await api('state')
  const r=db.rows.find(x=>x.id===Number(q.get(isDetail?'id':'edit')))
- if(r&&(r.changed||!isDetail)){status('读取材料中');await hydrate(r)}
+ if(r?.pic&&q.has('edit'))bridge.photo(r.pic).then(src=>{originalPic=src;redrawFiles?.()}).catch(()=>{})
  status(bridge.error()?'连接待重试':'已同步',!!bridge.error())
- if(isDetail)detail()
+ if(isDetail){redrawFiles=detail;detail()}
  else if(q.has('new')||q.has('edit'))editor()
  else listing()
+ if(r)void hydrate(r)
 }
 async function poll(){
  if(document.hidden||saving||!db||!main.childElementCount)return
@@ -306,10 +363,11 @@ async function poll(){
  const next=await api('rev',{signal:AbortSignal.timeout(4000)})
  if(next.rev!==db.rev||next.admin!==db.admin){
   if(!editing&&dialog.open){status('请先关闭弹窗再核对',true);return}
+  if($('#rows')&&!dialog.open){db=await api('state');stale=false;listing();refreshStatus();return}
   if(!dirty&&!uploads&&!dialog.open){location.reload();return}
   stale=true;status('目录已更新',true);if($('#info'))$('#info').textContent='另一端有修改。保存时将核对是否冲突。'
- }else status(db.admin?'已同步':'访客预览')
- }catch{status('连接中断',true)}
+ }else refreshStatus()
+ }catch{if(dirty)refreshStatus();else status('连接中断',true)}
 }
 start().catch(e=>{main.textContent=e.message+'　';const b=document.createElement('button');b.textContent='重试';b.onclick=()=>location.reload();main.append(b);status('无法连接',true)})
 setInterval(poll,3200);addEventListener('pageshow',poll);document.addEventListener('visibilitychange',poll)

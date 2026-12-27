@@ -66,3 +66,14 @@
 #managerDock.compact{position:static;transform:none;align-self:center;margin:0 auto 8px;width:fit-content}
 #archiveStudio{position:fixed;inset:0;width:100%;height:100%;border:none;background:#f3f5f7;z-index:2147483600}
 body:has(#archiveStudio){overflow:hidden!important}
+
+/* Focus follows the current card, leaving the gallery edges clear. */
+#work-list:focus { outline:none }
+#work-list:focus-visible .work-card.is-current > a {
+  outline:2px solid white; outline-offset:-3px;
+  box-shadow:0 0 0 2px #15273f,0 12px 25px #0008
+}
+#work-list .work-card a:focus-visible { outline:2px solid white;outline-offset:-4px }
+.index-section:not(#index) .index-bottom:has(.index-next-year){justify-content:space-between}
+#limit:empty{display:none}
+#limit{color:#8d2010;font-weight:650}
