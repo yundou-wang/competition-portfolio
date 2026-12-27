@@ -61,7 +61,7 @@ export async function mount(lite){
   if(!active)return
   if(frame)frame.remove()
   frame=document.createElement('iframe');frame.id='archiveStudio';frame.title='私人比赛管理'
-  frame.referrerPolicy='no-referrer';const next=new URL(path,import.meta.url);next.searchParams.set('v','54');frame.src=next
+  frame.referrerPolicy='no-referrer';const next=new URL(path,import.meta.url);next.searchParams.set('v','54.1');frame.src=next
   document.body.append(frame);frame.focus()
  }
  function close(){
@@ -243,13 +243,26 @@ export async function mount(lite){
  }).catch(e=>{offline=true;icon.title=e.message;status('检查授权')}).finally(()=>{restoring=false})
  await Promise.race([ready,new Promise(r=>setTimeout(r,wait))])
  allowRail=false;initial=false
- if(!lite&&/^index(?:-[0-9]{4})?$/.test(backTo)){
-  const jump=()=>{(document.getElementById(backTo)||by('#index')).scrollIntoView({behavior:'instant'});visible()}
-  jump();requestAnimationFrame(()=>requestAnimationFrame(jump))
- }else if(!lite&&/^#index(?:-[0-9]{4})?$/.test(location.hash)){
-  const target=by(location.hash)||by('#index')
-  if(target&&window.scrollY<2)target.scrollIntoView({behavior:'instant'})
-  visible()
+ // On an authenticated reload Chrome can restore the login page's scroll offset
+ // just after pageshow. Recheck once, without interrupting user navigation.
+ const returning=/^index(?:-[0-9]{4})?$/.test(backTo)
+ if(!lite&&(returning||/^#index(?:-[0-9]{4})?$/.test(location.hash))){
+  const hash=location.hash
+  const target=(returning?document.getElementById(backTo):by(hash))||by('#index')
+  const pending=new AbortController()
+  const cancel=()=>pending.abort()
+  for(const event of ['wheel','touchstart','pointerdown','keydown','hashchange','pagehide']){
+   window.addEventListener(event,cancel,{signal:pending.signal,capture:true,passive:true})
+  }
+  const jump=()=>{
+   if(pending.signal.aborted||!active||frame||location.hash!==hash)return
+   if(target&&(returning||window.scrollY<2))target.scrollIntoView({behavior:'instant'})
+   visible()
+  }
+  jump()
+  const settle=()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{jump();cancel()}))
+  if(document.readyState==='complete')settle()
+  else addEventListener('pageshow',settle,{once:true,signal:pending.signal})
  }
  const tick=setInterval(()=>poll(),12000)
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()})
