@@ -333,7 +333,7 @@
       const bytes=await read(name,files[name],cancel.signal);
       // Inert template only. Never insert decrypted HTML, scripts or event handlers.
       const t=document.createElement('template');
-      t.innerHTML=decoder.decode(bytes);
+      t.innerHTML=decoder.decode(bytes).replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,'').replace(/\sstyle=(?:"[^"]*"|'[^']*')/gi,'');
       return t.content;
     }
     const groups=[['国家级','省级','市级','校级'],['一等奖','二等奖','三等奖']]
@@ -380,6 +380,7 @@
       urls.clear();body.replaceChildren();
     }
     function close(notify=false,navigate=true){
+      endPrivate();privateURLs.forEach(u=>URL.revokeObjectURL(u));privateURLs.clear()
       if(closed)return;
       closed=true;reset();key=null;files=null;
       root.replaceChildren();clearTimeout(deadline);
@@ -435,12 +436,12 @@
         }finally{active--;drain()}
       }
       const add=i=>{queue.push(i);drain()};
-      if(!window.IntersectionObserver){body.querySelectorAll('img').forEach(add);return}
+      if(!window.IntersectionObserver){body.querySelectorAll('img[data-object]').forEach(add);return}
       observer=new IntersectionObserver(entries=>{
         if(v!==view)return;
         for(const e of entries)if(e.isIntersecting){observer.unobserve(e.target);add(e.target)}
       },{rootMargin:'240px'});
-      body.querySelectorAll('img').forEach(i=>observer.observe(i));
+      body.querySelectorAll('img[data-object]').forEach(i=>observer.observe(i));
     }
     const picture=(name,alt)=>{
       const img=make('img','');img.alt=alt;img.dataset.object=name;return img;
@@ -452,8 +453,10 @@
       for(const c of cards){
         if(selected[0].size&&!selected[0].has(c.level)||selected[1].size&&!selected[1].has(c.rank))continue;
         if(!words.every(w=>matches(c,w)))continue;
-        const tile=button('',()=>{y=scrollY;detail(c.page)},'rd-card');
-        tile.append(picture(c.thumb,c.alt),make('span','',c.alt));
+        const tile=button('',()=>{y=scrollY;c.open?c.open():detail(c.page)},'rd-card');
+        const cover=c.privateCard?make('img',''):picture(c.thumb,c.alt)
+        if(c.privateCard){cover.alt=c.alt;c.privateCard(cover).catch(()=>cover.replaceWith(make('span','','点击查看私人项目')))}
+        tile.append(cover,make('span','',c.alt));
         if(c.title)tile.append(make('small','',c.title));
         body.append(tile);
       }
@@ -507,6 +510,29 @@
     document.querySelector('main').hidden=true;
     document.body.append(root);
     list();
+    const originals=cards.slice(),privateURLs=new Map()
+    let endPrivate=()=>{}
+    const liteAPI={
+      home,detail,onClose(fn){endPrivate=fn},
+      async photo(path){
+        const n=nameOf(path)
+        if(!privateURLs.has(n)){
+          const b=await read(n,files[n],cancel.signal)
+          privateURLs.set(n,URL.createObjectURL(new Blob([b],{type:types[n.split('.').pop()]})))
+        }
+        return privateURLs.get(n)
+      },
+      update(rows,picture,open){
+        if(closed)return
+        cards.splice(0,cards.length,...rows.map(r=>{
+          if(!r.changed)return originals[r.id-1]
+          const alt=[String(r.id).padStart(2,'0'),r.level,r.year+'年',r.name,r.prize].join(' ')
+          return {alt,title:r.work,number:r.id,level:r.level,year:String(r.year),rank:r.prize,prize:r.prize,text:fold(alt+r.work),privateCard:img=>picture(r).then(src=>img.src=src),open:()=>open(r.id)}
+        }))
+        if(body.classList.contains('rd-grid'))list(true)
+      }
+    }
+    import('./portfolio.js').then(m=>m.mount(liteAPI)).catch(()=>{note.textContent='私人同步暂不可用，请刷新重试。'})
   }
 })();
 // Only redraw the small eye layer while its pose changes. The portrait remains

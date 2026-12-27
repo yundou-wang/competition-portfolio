@@ -121,7 +121,7 @@ self.onmessage=e=>{
     else if(op==='active')reply((await getSession())?.session||null);
   })().catch(err=>reply(e.data.op==='unlock'&&e.data.meta?{code:err.code||'E06'}:false)));
 };
-const publicFiles=new Set(['portrait.webp','close.webp','blink.webp','pearl.webp','gate.js','recovery.js','client.js','worker.js','gate.css','vault.json','404.html']);
+const publicFiles=new Set(['authorize.js','card.js','cloud.js','dock.css','item.html','portfolio.js','studio.css','studio.html','studio.js','portrait.webp','close.webp','blink.webp','pearl.webp','gate.js','recovery.js','client.js','worker.js','gate.css','vault.json','404.html']);
 function denied(){return new Response('Locked',{status:403,headers:{'Cache-Control':'no-store'}})}
 async function deliver(event,name){
   const nav=event.request.mode==='navigate';
@@ -138,6 +138,18 @@ async function deliver(event,name){
   if(state!==current||!valid(state.session))return denied();
   if(ext==='html'){
     data=new TextDecoder().decode(data).replace('</head>','<meta name="referrer" content="no-referrer"><script src="./client.js?v=archive3"></script></head>');
+  }
+  if(name==='site.js'){
+    const before="(async()=>{if(document.getElementById('award-rail-2026')){try{const m=await import('./portfolio.js');await m.mount()}catch{console.warn('Private manager unavailable')}}\n"
+    data=before+new TextDecoder().decode(data)
+      .replace('const index = Number(value) - 1;', 'const index = cards.findIndex((c,i)=>Number(c.dataset.archiveId||i+1)===Number(value));')
+      .replace('input.value = number(first + 1);','input.value = number(Number(cards[first]?.dataset.archiveId||first+1));')
+      .replace("'请输入 1 到 ' + cards.length + ' 之间的整数'", "'请输入现有作品编号'")
+      .replace("'输入作品编号，1 到 ' + cards.length", "'输入作品编号'")
+      .replace("form.querySelector('span').textContent = '/ ' + cards.length;","form.querySelector('span').textContent = '号';")
+      .replace("if(groups[1].includes(word))return e.prize===word","if(groups[1].includes(word))return e.prize.endsWith(word)")
+      .replace("selected[1].has(e.prize)","[...selected[1]].some(p=>e.prize.endsWith(p))")
+      +"\n})();"
   }
   const headers={'Content-Type':types[ext]||'application/octet-stream','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
   if(ext==='html')headers['Content-Type']+='; charset=utf-8';

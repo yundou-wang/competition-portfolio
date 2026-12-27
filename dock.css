@@ -1,0 +1,68 @@
+/* Match the directory's 搜索档案 control. Scope these rules to local controls. */
+#managerDock, #archiveEdit, body.studio {
+  --glass-edge: inset 0 1px 2px #ffffffb8, inset 0 -1px 2px #ffffff7d, 0 4px 12px #17293935;
+  --glass-filter: blur(2.5px) saturate(1.1) brightness(1.2);
+}
+#managerDock, #archiveEdit, .studio :where(button,.btn,.back,.top>div,.paper span,#toast) {
+  color:#000;
+  border:1px solid #ffffff9c;
+  border-radius:999px;
+  background:
+    radial-gradient(ellipse at 25% -15%,rgb(255 255 255 / 45%),transparent 73%),
+    linear-gradient(155deg,#ffffff16,transparent 50%,#e0f8ff0d 80%,#fff2),
+    rgb(243 250 254 / var(--veil,28%));
+  text-shadow:none;
+  box-shadow:var(--glass-edge);
+  -webkit-backdrop-filter:var(--glass-filter);
+  backdrop-filter:var(--glass-filter);
+}
+#managerDock {
+  position:fixed;z-index:1100;bottom:22px;left:50%;transform:translateX(-50%);
+  display:flex;align-items:center;padding:4px;
+  font:650 14px/1.3 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;white-space:nowrap;
+}
+#managerDock :is(a,button,span) {
+  border:1px solid transparent;background:none;text-decoration:none;font:inherit;color:inherit;
+  padding:10px 15px;cursor:pointer;border-radius:99px;
+}
+#managerDock span {font-size:12px;cursor:default}
+#managerDock span:before {
+  content:'';display:inline-block;width:7px;height:7px;background:#008356;
+  border-radius:50%;margin-right:7px;box-shadow:0 0 0 1px #ffffff80;
+}
+#managerDock span.bad:before {background:#a23c00}
+#managerDock a.new {
+  border-color:#fffd;background:linear-gradient(145deg,#ffffffe0,#ffffff52);
+  box-shadow:inset 0 1px 3px #fff,0 2px 6px #18223123;
+}
+#archiveEdit {position:fixed;right:20px;bottom:20px;padding:10px 20px;z-index:1100;text-decoration:none;font-weight:650;--veil:58%}
+#managerDock :is(a,button),#archiveEdit,.studio :is(button,.btn,.back) {
+  transition:transform .26s cubic-bezier(.21,1.65,.46,1),background-color .18s,box-shadow .18s;
+}
+@media (hover:hover) {
+  #managerDock :is(a,button):hover {background-color:#ffffff74}
+  #archiveEdit:hover,.studio :is(button,.btn,.back):enabled:hover,.studio a:is(.back,.btn):hover {--veil:68%}
+}
+#managerDock :is(a,button):active,#archiveEdit:active,.studio :is(button,.btn,.back):active {
+  transform:scale(.955);transition-duration:.08s
+}
+@media(max-width:560px),(max-height:620px) {
+  #managerDock{bottom:8px;font-size:13px;padding:4px}
+  #managerDock :is(a,button,span){padding:9px 8px}
+}
+@media(max-width:360px){#managerDock span{font-size:0;padding:0 2px}}
+@media(min-width:900px) and (min-height:630px){#managerDock{top:clamp(16px,3.5vh,44px);bottom:auto}}
+@media(prefers-reduced-motion:reduce){
+  #managerDock :is(a,button),#archiveEdit,.studio :is(button,.btn,.back){transition:none!important;transform:none!important}
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  #managerDock,#archiveEdit,.studio :is(.back,.top>div){background-color:#ffffffe6}
+}
+#managerDock [hidden],#managerDock[hidden]{display:none!important}
+#managerDock button{appearance:none;min-height:0;min-width:0;line-height:1.35;box-shadow:none}
+#managerDock .connected:before,#managerDock .warning:before{content:"";width:7px;height:7px;display:inline-block;border-radius:100%;background:#008356;margin-right:6px}
+#managerDock .warning:before{background:#bd4f09}
+#managerDock button.new{border-color:#fff9;background:linear-gradient(150deg,#fffd,#ffffff4d);box-shadow:inset 0 1px 2px white,0 2px 6px #19243420}
+#managerDock.compact{position:static;transform:none;align-self:center;margin:0 auto 8px;width:fit-content}
+#archiveStudio{position:fixed;inset:0;width:100%;height:100%;border:none;background:#f3f5f7;z-index:2147483600}
+body:has(#archiveStudio){overflow:hidden!important}
