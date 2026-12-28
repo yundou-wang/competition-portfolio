@@ -1,4 +1,4 @@
-import {Cloud,activation,openActivation} from './cloud.js'
+import {Cloud,activation,openActivation} from './cloud.js?v=55'
 import {card} from './card.js'
 const by=s=>document.querySelector(s)
 const css=document.createElement('link')
@@ -56,12 +56,12 @@ export async function mount(lite){
   icon.className=offline?'warning':cloud.head?'connected':''
  }
  status()
- const sizes={studio:'studio.html?v=54',detail:'item.html',auth:'studio.html?connect'}
+ const sizes={studio:'studio.html?v=55',detail:'item.html',auth:'studio.html?connect'}
  function open(path){
   if(!active)return
   if(frame)frame.remove()
   frame=document.createElement('iframe');frame.id='archiveStudio';frame.title='私人比赛管理'
-  frame.referrerPolicy='no-referrer';const next=new URL(path,import.meta.url);next.searchParams.set('v','54.1');frame.src=next
+  frame.referrerPolicy='no-referrer';const next=new URL(path,import.meta.url);next.searchParams.set('v','55');frame.src=next
   document.body.append(frame);frame.focus()
  }
  function close(){
@@ -211,6 +211,12 @@ export async function mount(lite){
    },
    async forget(){if(restoring||working||cloud.busy)throw Error('正在同步，请稍后再试。');await cloud.forget();temporary=false;offline=false;status();notify();close()},
    state:()=>cloud.state(),
+   async checkSave(){
+    await cloud.verify()
+    await cloud.refresh()
+    offline=false;status()
+    return cloud.state()
+   },
    rev:async()=>{if(offline)throw Error('连接中断');return {admin:true,rev:cloud.head}},
    retry:()=>poll(true),
    update:async(op,files,progress)=>{

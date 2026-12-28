@@ -179,6 +179,10 @@ export class Cloud{
     const orig=this.map.get(id),old=data.changes.find(x=>x.id===id)
     const out={id,year:r.year,name:r.name,work:r.work,prize:r.prize,level:r.level}
     out.keepPic=!!orig&&!r.auto&&!r.cover&&(!old||old.keepPic)&&['name','year','prize','level'].every(k=>r[k]===orig[k])
+    // Keep request identities inside the encrypted archive, never in URLs or commit messages.
+    if(!op.id&&op.draftId&&data.changes.some(x=>x.draftId===op.draftId))conflict()
+    if(old?.draftId||op.draftId)out.draftId=old?.draftId||op.draftId
+    if(op.saveId)out.saveId=op.saveId
     const all=[r.cover,r.bg,...r.materials].filter(Boolean)
     if(all.reduce((n,f)=>n+(f.local?f.size:0),0)>100*1024*1024)fail('一次上传请控制在 100 MB 以内。')
     let uploaded=0

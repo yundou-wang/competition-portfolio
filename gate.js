@@ -532,7 +532,7 @@
         if(body.classList.contains('rd-grid'))list(true)
       }
     }
-    import('./portfolio.js?v=54').then(m=>m.mount(liteAPI)).catch(()=>{note.textContent='私人同步暂不可用，请刷新重试。'})
+    import('./portfolio.js?v=55').then(m=>m.mount(liteAPI)).catch(()=>{note.textContent='私人同步暂不可用，请刷新重试。'})
   }
 })();
 // Only redraw the small eye layer while its pose changes. The portrait remains

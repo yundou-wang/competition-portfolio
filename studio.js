@@ -81,8 +81,34 @@ async function api(path){
  if(path==='state')return bridge.state()
  return bridge.rev()
 }
+const draftId=crypto.randomUUID()
+let saveId=crypto.randomUUID()
+function saved(id){
+ dirty=false;dirtySave='';status('已同步')
+ location.replace('item.html?id='+id+'&saved&v=55')
+}
 async function change(op){
  if(saving||uploads)return note('正在处理文件，请稍等。')
+ if(op.action==='save'){
+  op.saveId=saveId
+  if(!op.id)op.draftId=draftId
+  if(dirtySave){
+   // A lost PATCH response and a failed readback do not prove the write failed.
+   // Check this exact draft before allocating another number or uploading files again.
+   saving=true;main.inert=true;status('正在核对上次保存')
+   try{
+    const latest=await bridge.checkSave()
+    const found=latest.rows.find(x=>x.saveId===saveId||(!op.id&&x.draftId===draftId))
+    if(found?.saveId===saveId)return saved(found.id)
+    if(found){
+     const msg='上次已保存为第 '+num(found.id)+' 项。当前修改仍在这里，请核对原项目后编辑，未重复新建。'
+     $('#info').textContent=msg;status('请核对已保存的项目',true);return note(msg)
+    }
+    if(latest.rev!==db.rev)stale=true
+   }catch(e){status('未确认 · 请重试',true);return note(e.message)}
+   finally{saving=false;main.inert=false}
+  }
+ }
  if(stale){
   try{
    const latest=await api('state')
@@ -104,7 +130,7 @@ async function change(op){
  main.inert=true
  const result=await bridge.update({...op,rev:db.rev},files,msg=>status(msg))
  dirty=false;dirtySave='';db.rev=result.rev;status('已同步')
- if(result.id){location.replace('item.html?id='+result.id+'&saved&v=54');return}
+ if(result.id)return saved(result.id)
  const offset=window.scrollY
  db=await api('state');listing();scrollTo(0,offset);note(op.action==='move'?'已更新顺序':op.action==='restore'?'已恢复原版':'已删除私人项目')
  }catch(e){
@@ -181,7 +207,7 @@ function detail(){
  document.title=r.name
  main.innerHTML=(db.admin?`<div class="title"><a href="studio.html">管理项目</a><div class="actions"><a class="btn" href="studio.html?edit=${r.id}">编辑项目</a><a class="btn primary" href="studio.html?new">＋ 新建比赛</a></div></div>`:'')+view(r)
  attachZoom(main)
- if(q.has('saved')){q.delete('saved');note('已保存到私有仓库');history.replaceState({},'','item.html?id='+r.id+'&v=54')}
+ if(q.has('saved')){q.delete('saved');note('已保存到私有仓库');history.replaceState({},'','item.html?id='+r.id+'&v=55')}
 }
 function annotate(item,done){
  const boxes=structuredClone(item.boxes||[]);let active=boxes.length-1,drag=null
@@ -268,7 +294,7 @@ function editor(){
   $('#caption').textContent=r.cover?'自定义封面 · 请核对奖项':fromOriginal?'原始封面':'自动排版 · 实时预览'
   $('#auto').hidden=!r.cover&&!fromOriginal;$('#resetBg').hidden=!r.bg
  }
- function modified(){dirty=true;syncRow();refreshStatus()}
+ function modified(){saveId=crypto.randomUUID();dirty=true;syncRow();refreshStatus()}
  f.oninput=modified;syncRow()
  const localSize=skip=>[r.cover,r.bg,...r.materials].reduce((n,f)=>n+(f?.local&&f!==skip?f.size:0),0)
  function renderFiles(){
@@ -339,7 +365,7 @@ function navigate(a){
  const link=a.getAttribute('href')
  if(link.startsWith('index.html'))return bridge.close()
  if(db?.rows.some(r=>r.link===link))return bridge.original(link)
- const next=new URL(a.href);next.searchParams.set('v','54');location.href=next.href
+ const next=new URL(a.href);next.searchParams.set('v','55');location.href=next.href
 }
 document.addEventListener('click',e=>{
  const a=e.target.closest('a[href]')

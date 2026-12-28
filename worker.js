@@ -140,7 +140,7 @@ async function deliver(event,name){
     data=new TextDecoder().decode(data).replace('</head>','<meta name="referrer" content="no-referrer"><script src="./client.js?v=archive3"></script></head>');
   }
   if(name==='site.js'){
-    const before="(async()=>{if(document.getElementById('award-rail-2026')){try{const m=await import('./portfolio.js?v=54');await m.mount()}catch{console.warn('Private manager unavailable')}}\n"
+    const before="(async()=>{if(document.getElementById('award-rail-2026')){try{const m=await import('./portfolio.js?v=55');await m.mount()}catch{console.warn('Private manager unavailable')}}\n"
     data=before+new TextDecoder().decode(data)
       .replace('const step = () => (cards.at(-1)', 'const step = () => cards.length === 1 ? 1 : (cards.at(-1)')
       .replace("const key='cover-trip:'+location.pathname", "const key='cover-trip:'+rail.id+':'+location.pathname")
